@@ -43,12 +43,9 @@ fn new_key(dir: &Path) -> (std::path::PathBuf, String) {
 }
 
 /// Runs `qlayer-agent approve` in a pseudo-terminal and answers its prompts.
-fn approve_in_pty(
-    policy: &Path,
-    id: &str,
-    answer: &str,
-    passphrase: Option<&str>,
-) -> (bool, String) {
+/// `qlayer-agent approve <id>` inside a pseudo-terminal. BSD `script` (macOS) takes the command
+/// as arguments; util-linux `script` (Linux) takes it as one `-c` string.
+fn approve_command(policy: &Path, id: &str) -> Command {
     let agent = env!("CARGO_BIN_EXE_qlayer-agent");
     let mut cmd = Command::new("script");
     if cfg!(target_os = "macos") {
@@ -62,7 +59,16 @@ fn approve_in_pty(
             "/dev/null",
         ]);
     }
-    let mut child = cmd
+    cmd
+}
+
+fn approve_in_pty(
+    policy: &Path,
+    id: &str,
+    answer: &str,
+    passphrase: Option<&str>,
+) -> (bool, String) {
+    let mut child = approve_command(policy, id)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -164,16 +170,7 @@ fn a02_a05_o01_local_approval_signs_once() {
 
     // Replay: the same approval cannot be used again.
     let (ok, screen) = {
-        let out = Command::new("script")
-            .args(if cfg!(target_os = "macos") {
-                vec!["-q", "/dev/null"]
-            } else {
-                vec!["-qec"]
-            })
-            .arg(env!("CARGO_BIN_EXE_qlayer-agent"))
-            .arg("--policy")
-            .arg(&policy)
-            .args(["approve", &id])
+        let out = approve_command(&policy, &id)
             .stdin(Stdio::null())
             .output()
             .unwrap();
