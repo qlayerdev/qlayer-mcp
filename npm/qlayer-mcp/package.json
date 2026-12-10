@@ -1,14 +1,14 @@
 {
   "name": "qlayer-mcp",
   "version": "0.0.0-dev",
-  "mcpName": "io.github.qlayerlab/qlayer-mcp",
+  "mcpName": "io.github.qlayerdev/qlayer-mcp",
   "description": "Read-only post-quantum verification MCP server: QLP-001 proofs (Dilithium, Falcon), QLAYER registry reads on Robinhood Chain testnet, key-exposure checks. Experimental, not audited.",
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/qlayerlab/qlayer-mcp#readme",
-  "bugs": "https://github.com/qlayerlab/qlayer-mcp/issues",
+  "homepage": "https://github.com/qlayerdev/qlayer-mcp#readme",
+  "bugs": "https://github.com/qlayerdev/qlayer-mcp/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/qlayerlab/qlayer-mcp.git"
+    "url": "git+https://github.com/qlayerdev/qlayer-mcp.git"
   },
   "keywords": [
     "mcp",

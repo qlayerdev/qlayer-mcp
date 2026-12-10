@@ -12,7 +12,7 @@ The post-quantum signature code (Cellframe DAP SDK) is **not** in these binaries
 
 ## Corresponding source
 
-- qlayer-mcp: this repository, at the tag of the release (`https://github.com/qlayerlab/qlayer-mcp`).
+- qlayer-mcp: this repository, at the tag of the release (`https://github.com/qlayerdev/qlayer-mcp`).
 - QLAYER crates: `https://github.com/qlayerdev/qlayer-cli` at the commit above.
 - Rust crates: the versions pinned in `Cargo.lock`, from crates.io.
 

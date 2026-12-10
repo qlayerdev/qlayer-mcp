@@ -110,7 +110,7 @@ The npm package runs the prebuilt binaries for your platform. It points them at 
 ## Build from source
 
 ```sh
-git clone https://github.com/qlayerlab/qlayer-mcp && cd qlayer-mcp
+git clone https://github.com/qlayerdev/qlayer-mcp && cd qlayer-mcp
 cargo build --release          # target/release/qlayer-mcp, target/release/qlayer-agent
 ```
 

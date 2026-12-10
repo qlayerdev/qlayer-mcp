@@ -21,7 +21,7 @@ const TARGETS = {
   'darwin-arm64': { os: 'darwin', cpu: 'arm64', label: 'macOS on Apple silicon (13 or later)' },
   'linux-x64': { os: 'linux', cpu: 'x64', libc: 'glibc', label: 'Linux x86_64 with glibc 2.35 or later' },
 };
-const REPOSITORY = { type: 'git', url: 'git+https://github.com/qlayerlab/qlayer-mcp.git' };
+const REPOSITORY = { type: 'git', url: 'git+https://github.com/qlayerdev/qlayer-mcp.git' };
 
 function die(message) {
   console.error(`package.mjs: ${message}`);
@@ -93,7 +93,7 @@ function platform(target) {
     version,
     description: `The qlayer-mcp and qlayer-agent binaries for ${spec.label}. Install the qlayer-mcp package, which runs them.`,
     license: 'GPL-3.0-or-later',
-    homepage: 'https://github.com/qlayerlab/qlayer-mcp#readme',
+    homepage: 'https://github.com/qlayerdev/qlayer-mcp#readme',
     repository: REPOSITORY,
     os: [spec.os],
     cpu: [spec.cpu],
@@ -106,7 +106,7 @@ function platform(target) {
     path.join(pkgDir, 'README.md'),
     `# ${name}\n\nThe \`qlayer-mcp\` and \`qlayer-agent\` binaries for ${spec.label}, version ${version}.\n\n` +
       `Do not install this package directly: \`npx qlayer-mcp\` or \`npm install -g qlayer-mcp\` installs it as needed and runs it.\n` +
-      `See https://github.com/qlayerlab/qlayer-mcp for documentation and the source code.\n`,
+      `See https://github.com/qlayerdev/qlayer-mcp for documentation and the source code.\n`,
   );
 
   const stem = `qlayer-mcp-v${version}-${target}`;

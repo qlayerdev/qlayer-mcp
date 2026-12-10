@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.qlayerlab/qlayer-mcp",
+  "name": "io.github.qlayerdev/qlayer-mcp",
   "title": "QLAYER",
   "description": "Read-only post-quantum verifier: QLP-001 proofs, QLAYER registry reads, key-exposure checks",
   "repository": {
-    "url": "https://github.com/qlayerlab/qlayer-mcp",
+    "url": "https://github.com/qlayerdev/qlayer-mcp",
     "source": "github"
   },
   "websiteUrl": "https://qlayer.xyz",

@@ -12,7 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const PLATFORMS = ['darwin-arm64', 'linux-x64'];
-const SOURCE = 'https://github.com/qlayerlab/qlayer-mcp#build-from-source';
+const SOURCE = 'https://github.com/qlayerdev/qlayer-mcp#build-from-source';
 
 function fail(name, message) {
   process.stderr.write(`${name}: ${message}\n`);

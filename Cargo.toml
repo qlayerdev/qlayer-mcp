@@ -18,7 +18,7 @@ edition = "2024"
 rust-version = "1.94.1"
 publish = false
 license = "GPL-3.0-or-later"
-repository = "https://github.com/qlayerlab/qlayer-mcp"
+repository = "https://github.com/qlayerdev/qlayer-mcp"
 
 [workspace.dependencies]
 qlayer-types = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
