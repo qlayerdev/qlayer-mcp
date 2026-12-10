@@ -1,0 +1,41 @@
+# qlayer-mcp: a read-only post-quantum verification MCP server, and the local approval program
+# that goes with it.
+#
+# The QLAYER crates (QLP-001, the worker client, the read-only chain reader) are not copied
+# here: they come from the public qlayer-cli repository, pinned to the commit of its v0.1.1
+# release, the same commit the npm `qlayer` 0.1.1 worker was built from.
+[workspace]
+resolver = "3"
+members = [
+  "crates/qlayer-agent-policy",
+  "crates/qlayer-agent",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# Alloy 2 (through qlayer-chain) needs this; rust-toolchain.toml pins 1.97.0.
+rust-version = "1.94.1"
+publish = false
+license = "GPL-3.0-or-later"
+repository = "https://github.com/qlayerlab/qlayer-mcp"
+
+[workspace.dependencies]
+qlayer-types = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
+qlayer-proof = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
+qlayer-crypto = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
+qlayer-chain = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
+qlayer-agent-policy = { path = "crates/qlayer-agent-policy" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+getrandom = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+# Read side only: no signer feature, so nothing here can hold or use a wallet key.
+alloy = { version = "2.7", default-features = false, features = ["std", "provider-http", "reqwest", "reqwest-rustls-tls", "rpc-types"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

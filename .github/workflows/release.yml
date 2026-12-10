@@ -1,0 +1,111 @@
+# Push a tag v<version> (the version in Cargo.toml) to release:
+#   1. ci.yml builds, tests and packages both platforms;
+#   2. the GitHub release gets the archives and SHA256SUMS;
+#   3. npm gets the platform packages, then the qlayer-mcp package that depends on them.
+# The MCP Registry entry (server.json) is published by hand afterwards: see RELEASING.md.
+# Linux is required. If no macOS runner picked up its job, the release goes out without the macOS
+# package, and npm/scripts/publish-darwin.sh adds it from a Mac afterwards; until then npm skips
+# the missing optional dependency and `qlayer-mcp` on a Mac says the platform package is missing.
+# Needs the repository secret NPM_TOKEN (an npm automation or granular token that may publish
+# qlayer-mcp, qlayer-mcp-darwin-arm64 and qlayer-mcp-linux-x64). Re-running the workflow skips whatever is
+# already published.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: build
+    # Also when the build reports failure: that may only be a macOS job no runner picked up. The
+    # "Required packages" step below stops the release unless the audit passed and Linux was
+    # built and tested.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-22.04
+    environment: release
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # npm provenance
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: dist
+          merge-multiple: true
+
+      - name: Version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A pre-release version (1.0.0-rc.1) is published under the npm tag "next", not "latest".
+          case "$version" in *-*) echo "npm_tag=next" >> "$GITHUB_OUTPUT" ;; *) echo "npm_tag=latest" >> "$GITHUB_OUTPUT" ;; esac
+          ls -l dist
+
+      - name: Required packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # ci.yml uploads a package only after its platform's tests and install check passed, and
+          # the audit marker only after cargo audit and cargo deny passed.
+          [ -f dist/audit-passed ] || { echo "::error::the audit job did not pass"; exit 1; }
+          for f in "qlayer-mcp-$VERSION.tgz" "qlayer-mcp-linux-x64-$VERSION.tgz" "qlayer-mcp-v$VERSION-linux-x64.tar.gz"; do
+            [ -f "dist/$f" ] || { echo "::error::dist/$f is missing: the Linux build did not pass"; exit 1; }
+          done
+          [ -f "dist/qlayer-mcp-darwin-arm64-$VERSION.tgz" ] || echo "::warning::no macOS package in this run"
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd dist
+          sha256sum qlayer-mcp-v"$VERSION"-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "release $GITHUB_REF_NAME exists; uploading any missing files"
+            gh release upload "$GITHUB_REF_NAME" qlayer-mcp-v"$VERSION"-*.tar.gz SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" qlayer-mcp-v"$VERSION"-*.tar.gz SHA256SUMS \
+              --title "qlayer-mcp $VERSION" \
+              --notes "Prebuilt qlayer-mcp and qlayer-agent for Linux x86_64 (glibc 2.35+) and macOS on Apple silicon (13+). The macOS archive is built on a Mac and may be added after the Linux one.
+
+          Install with \`npx qlayer-mcp\` or \`npm install -g qlayer-mcp\`. An archive alone is not enough: qlayer-crypto-worker comes from qlayer 0.1.1 (npm install -g qlayer, or its GitHub release). Check the download against SHA256SUMS.
+
+          Experimental testnet software, not audited. GPL-3.0-or-later: the source is this repository at $GITHUB_REF_NAME."
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - name: npm publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          NPM_TAG: ${{ steps.version.outputs.npm_tag }}
+        run: |
+          publish() {
+            if npm view "$1@$VERSION" version >/dev/null 2>&1; then
+              echo "$1@$VERSION is already published"
+            elif [ ! -f "dist/$1-$VERSION.tgz" ] && [ "$2" = optional ]; then
+              echo "::warning::$1 was not built (no runner); publish it with npm/scripts/publish-darwin.sh"
+            else
+              # "./" matters: npm reads "dist/name.tgz" as the GitHub repository dist/name.tgz.
+              npm publish "./dist/$1-$VERSION.tgz" --access public --provenance --tag "$NPM_TAG"
+            fi
+          }
+          # Platform packages first, so qlayer-mcp points at versions that exist where they were built.
+          publish qlayer-mcp-darwin-arm64 optional
+          publish qlayer-mcp-linux-x64
+          publish qlayer-mcp

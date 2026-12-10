@@ -1,0 +1,3 @@
+QLAYER QEXP-003, The First Proof.
+Signed with a Dilithium (DAP MODE_1) key bound to QID 0x56700ec134ca6abb1e02a811faf527d2128fd0c6248bb8eb0087ac993401faa9 on Robinhood Chain testnet 46630, and anchored in QProofRegistry 0x278e5E1869dA081659f0c24eEE7ca7A5AdC8341a.
+Anyone can repeat the check: qlayer verify first-proof.proof.json --payload first-proof.txt --chain

@@ -1,0 +1,72 @@
+{
+  "schema": "qlayer-agent-policy/v1",
+  "agent": {
+    "name": "QLAYER",
+    "domain": "post_quantum_cryptography",
+    "defaultPolicy": "deny",
+    "allowSelfModification": false
+  },
+  "read": {
+    "allow": [
+      "qlayer_status",
+      "qlayer_algorithms",
+      "qlayer_verify_proof",
+      "qlayer_verify_receipt",
+      "qlayer_inspect_quantum_report",
+      "qlayer_identity_get",
+      "qlayer_key_history",
+      "qlayer_proof_status",
+      "qlayer_crypto_benchmark",
+      "qlayer_quantum_assess",
+      "qlayer_attestation_status"
+    ]
+  },
+  "oak": {
+    "mode": "read_only",
+    "allowGenericExecution": false,
+    "allowFinancialExecution": false
+  },
+  "networks": [
+    {
+      "chainId": 46630,
+      "rpcUrl": "https://rpc.testnet.chain.robinhood.com"
+    }
+  ],
+  "imports": null,
+  "worker": null,
+  "signing": {
+    "enabled": false,
+    "requireTrustedLocalApproval": true,
+    "stateDir": null,
+    "qlayerCli": null,
+    "keystore": null,
+    "allowedKeys": [],
+    "purposes": [
+      "oak.receipt.attested",
+      "qwatch.report.attested"
+    ]
+  },
+  "chainWrites": {
+    "enabled": false,
+    "allowedChainIds": [
+      46630
+    ],
+    "allowedContracts": [],
+    "allowedFunctions": [],
+    "allowNativeValue": false,
+    "maxGas": 0,
+    "maxFeePerGasWei": 0
+  },
+  "limits": {
+    "maxImportBytes": 1048576,
+    "maxRequestBytes": 2097152,
+    "maxJsonDepth": 32,
+    "maxConcurrentVerifications": 2,
+    "verificationTimeoutSeconds": 30,
+    "approvalTtlSeconds": 120
+  },
+  "auditLog": null,
+  "security": {
+    "failClosed": true
+  }
+}

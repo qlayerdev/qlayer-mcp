@@ -1,0 +1,131 @@
+# qlayer-mcp
+
+A read-only MCP server for post-quantum signature verification. It checks QLP-001 proofs signed with Dilithium or Falcon, reads the QLAYER identity and proof registries on Robinhood Chain testnet, and reports whether an address has exposed its public key.
+
+It cannot trade, transfer assets, sign on its own, read arbitrary files or URLs, or run other tools. Every check is reported separately. A missing check is reported as indeterminate, never as a pass.
+
+> **Experimental, testnet only, not audited.** Dilithium here is Cellframe DAP MODE_1 (pre-FIPS 204, not ML-DSA), and the Falcon implementation is not certified. Do not rely on it for anything of value.
+
+## Use it in an MCP host
+
+Prebuilt for Linux x86_64 (glibc 2.35+) and macOS on Apple silicon (13+). Needs Node 18+.
+
+Claude Code:
+
+```sh
+claude mcp add qlayer -- npx -y qlayer-mcp
+```
+
+Hosts that read a JSON config (Claude Desktop, Cursor and others):
+
+```json
+{
+  "mcpServers": {
+    "qlayer": { "command": "npx", "args": ["-y", "qlayer-mcp"] }
+  }
+}
+```
+
+With no configuration, the server uses a built-in read-only policy:
+
+- the read tools only;
+- Robinhood Chain testnet (46630) through its public RPC, with the QLAYER registry addresses built in;
+- no import folder, so artifacts are passed inline as base64;
+- no signing and no writes.
+
+Give the server its own host profile. If the same host also runs a wallet or trading server, the model gets those tools too, and qlayer-mcp cannot restrict another server.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `qlayer_status` | Provider health, networks, policy revision, what is switched on |
+| `qlayer_algorithms` | The signature algorithms the provider offers, with their caveats |
+| `qlayer_verify_proof` | Verifies a QLP-001 bundle. Reports format, payload integrity and signature; with `chain: true`, also identity binding, key status and anchoring |
+| `qlayer_verify_receipt` | Verifies a QLP-001 attestation over a receipt. For an Oak Agent Kit approval receipt, it also checks the receipt's hash chain |
+| `qlayer_inspect_quantum_report` | Checks an Oak `oak_quantum_check` output against its documented fields; optionally compares it with qlayer's own observation |
+| `qlayer_identity_get` | A QID's controller, key count and active key version |
+| `qlayer_key_history` | Every key version of a QID, with registration and revocation blocks |
+| `qlayer_proof_status` | Whether a commitment is anchored, and by which identity and key |
+| `qlayer_quantum_assess` | Whether an address's secp256k1 public key is visible on chain (`key_visible`, `no_signature_seen`, `unknown`). Not a safety rating |
+| `qlayer_crypto_benchmark` | Fixed sign/verify and tamper suites on throw-away keys |
+| `qlayer_attestation_status` | Where a staged attestation request stands |
+
+Pass an artifact as `{"base64": "..."}`. If a policy file names an import folder, you can also pass `{"importId": "<file name>"}` for a file placed in that folder.
+
+### Oak Agent Kit artifacts
+
+qlayer-mcp can check artifacts that you export from [Oak Agent Kit](https://oakagentkit.org) yourself. It never connects to Oak, and it is not affiliated with or endorsed by Oak.
+
+- **Approval receipts.** Oak keeps receipts in `approval-receipts.jsonl` as a hash chain: each line carries a hash of its own content and of the line before it. qlayer-mcp recomputes the chain independently. A changed, removed, reordered or truncated line marks provenance `invalid`. An intact chain is **not** proof that Oak wrote the log, because the receipts carry no signature: anyone who can write the file could rewrite all of it and re-link it. Provenance therefore stays `unavailable`, and the result stays `indeterminate`.
+- **`oak_quantum_check` output.** It is checked against Oak's documented fields and kept as reported. With `crossCheck`, qlayer-mcp compares it with its own reading of the same address.
+
+## Policy
+
+The policy is a JSON file owned by you, the operator. The server looks for it in this order:
+
+1. `--policy <file>`;
+2. `$QLAYER_AGENT_POLICY`;
+3. `~/.qlayer-agent/policy.json`, if it exists;
+4. the built-in default (`config/policy.default.json`).
+
+If a policy file is named or found but fails its checks, the server refuses to start. It never falls back to the built-in default.
+
+To write a policy file with an import folder and an audit log:
+
+```sh
+npx -p qlayer-mcp qlayer-agent init
+npx -p qlayer-mcp qlayer-agent policy-check
+```
+
+A policy file must not be group- or world-writable, and every path in it must be absolute.
+
+No policy can turn on default allow, self-modification, generic or financial execution, native value, mainnet writes, or signing without local approval. The loader refuses any file that asks for one. See `config/policy.example.json`.
+
+## Attestations (optional, off by default)
+
+To sign with your own post-quantum key, add the key id to `signing.allowedKeys` and set `signing.enabled` to `true`. Then the agent can **stage** a request with `qlayer_prepare_attestation`, but it cannot sign.
+
+A person approves at a terminal:
+
+```sh
+npx -p qlayer-mcp qlayer-agent pending
+npx -p qlayer-mcp qlayer-agent approve <id> --out attested.proof.json
+```
+
+The program refuses to run without a terminal. It shows the request and asks you to type the first 8 hex digits of the artifact's SHA-256. The `qlayer` worker then asks for the key passphrase. An approval can be used once. The resulting bundle is checked against the approved request and verified before it is recorded.
+
+Keys are created with the [`qlayer` CLI](https://github.com/qlayerdev/qlayer-cli) (`npx qlayer key new`).
+
+## How it is built
+
+| Component | Source |
+|---|---|
+| `qlayer-mcp` (MCP server, stdio) and `qlayer-agent` (operator program) | This repository |
+| QLP-001, the worker client and the read-only chain reader | The [qlayer-cli](https://github.com/qlayerdev/qlayer-cli) crates, pinned to the commit of its v0.1.1 release |
+| Post-quantum signatures | `qlayer-crypto-worker` from the `qlayer` npm package: a separate process around the Cellframe DAP SDK |
+
+The npm package runs the prebuilt binaries for your platform. It points them at the worker of the `qlayer` package it depends on.
+
+## Build from source
+
+```sh
+git clone https://github.com/qlayerlab/qlayer-mcp && cd qlayer-mcp
+cargo build --release          # target/release/qlayer-mcp, target/release/qlayer-agent
+```
+
+The binaries also need `qlayer-crypto-worker`. Either install `qlayer` from npm, or build [qlayer-cli](https://github.com/qlayerdev/qlayer-cli#build-from-source). Then put the worker next to the binaries, or set `QLAYER_CRYPTO_WORKER` to its absolute path.
+
+## Tests
+
+```sh
+./scripts/fetch-qlayer.sh                 # Linux x86_64: the published qlayer 0.1.1 worker and CLI
+cargo test --workspace                    # policy, MCP protocol, native crypto, local approval
+QLAYER_LIVE=1 cargo test --workspace      # also read-only checks against testnet 46630
+```
+
+On other platforms, set `QLAYER_WORKER` and `QLAYER_CLI` to the absolute paths of a qlayer-cli v0.1.1 build. If they are missing, the tests fail rather than being skipped.
+
+## License
+
+GPL-3.0-or-later. See `LICENSE` and `THIRD_PARTY_NOTICES.md`.

@@ -1,0 +1,7 @@
+valid.jsonl	oak-0.5.2-loader: accepted (3 records)
+edited-field.jsonl	oak-0.5.2-loader: rejected
+rehashed-middle.jsonl	oak-0.5.2-loader: rejected
+dropped-line.jsonl	oak-0.5.2-loader: rejected
+reordered.jsonl	oak-0.5.2-loader: rejected
+truncated.jsonl	oak-0.5.2-loader: rejected
+forged-full-rewrite.jsonl	oak-0.5.2-loader: accepted (3 records)

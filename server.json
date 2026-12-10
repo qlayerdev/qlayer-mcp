@@ -1,0 +1,32 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.qlayerlab/qlayer-mcp",
+  "title": "QLAYER",
+  "description": "Read-only post-quantum verifier: QLP-001 proofs, QLAYER registry reads, key-exposure checks",
+  "repository": {
+    "url": "https://github.com/qlayerlab/qlayer-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://qlayer.xyz",
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "qlayer-mcp",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "QLAYER_AGENT_POLICY",
+          "description": "Absolute path of a policy file (qlayer-agent init writes one). Unset: ~/.qlayer-agent/policy.json if it exists, else the built-in read-only testnet policy.",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "filepath"
+        }
+      ]
+    }
+  ]
+}

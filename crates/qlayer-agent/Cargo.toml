@@ -1,0 +1,36 @@
+[package]
+name = "qlayer-agent"
+description = "qlayer-mcp: read-only MCP server (qlayer-mcp) and the local approval program (qlayer-agent). Cryptography runs in qlayer-crypto-worker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "qlayer-mcp"
+path = "src/bin/qlayer-mcp.rs"
+
+[[bin]]
+name = "qlayer-agent"
+path = "src/bin/qlayer-agent.rs"
+
+[dependencies]
+qlayer-types.workspace = true
+qlayer-proof.workspace = true
+qlayer-crypto.workspace = true
+qlayer-chain.workspace = true
+qlayer-agent-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+base64.workspace = true
+getrandom.workspace = true
+tokio.workspace = true
+alloy.workspace = true
+
+[lints]
+workspace = true

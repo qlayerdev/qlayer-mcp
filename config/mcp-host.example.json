@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "qlayer": {
+      "command": "npx",
+      "args": ["-y", "qlayer-mcp"]
+    }
+  }
+}

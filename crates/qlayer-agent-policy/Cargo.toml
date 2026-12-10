@@ -1,0 +1,21 @@
+[package]
+name = "qlayer-agent-policy"
+description = "qlayer-mcp policy: closed capability set, operator-owned policy, local approvals, transaction guard and audit. No cryptography, no network."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+qlayer-proof.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+sha2.workspace = true
+hex.workspace = true
+getrandom.workspace = true
+
+[lints]
+workspace = true
