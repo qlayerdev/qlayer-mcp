@@ -28,6 +28,12 @@ const USAGE: &str = "usage: qlayer-agent [--policy <policy.json>] <command>
   reject <id>             reject a staged request
   status <id>             where a request stands
   check-tx <tx.json>      check a proposed registry transaction against the policy guard
+  oak-host [<dir>] [--oak <path>]
+                          write a Claude Code profile (default ~/.qlayer-agent/oak-host) that
+                          runs Oak's MCP server and QLAYER side by side; from Oak only the
+                          read-only oak_quantum_check may run. Needs a policy from `init`.
+  hook guard | hook import
+                          the profile's hooks (read a host hook event on stdin)
 The policy path may also come from $QLAYER_AGENT_POLICY; else ~/.qlayer-agent/policy.json
 is used if it exists, else the built-in read-only policy.";
 
@@ -60,6 +66,7 @@ fn main() -> ExitCode {
                 }
             };
         }
+        ["hook", "guard"] => return hook_guard(),
         ["--version" | "-V"] => {
             println!("qlayer-agent {}", env!("CARGO_PKG_VERSION"));
             return ExitCode::SUCCESS;
@@ -113,6 +120,8 @@ fn main() -> ExitCode {
         ["approve", id] => approve(&policy, id, None),
         ["approve", id, "--out", out] => approve(&policy, id, Some(Path::new(out))),
         ["check-tx", file] => check_tx(&policy, Path::new(file)),
+        ["hook", "import"] => return hook_import(&policy),
+        ["oak-host", rest @ ..] => oak_host(&policy, &source, rest),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -178,6 +187,198 @@ fn init(explicit: Option<PathBuf>) -> Result<(), String> {
     println!(
         "signing: disabled. To enable it, add your key id to signing.allowedKeys and set signing.enabled to true."
     );
+    Ok(())
+}
+
+fn read_event() -> Result<Value, String> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    std::io::stdin()
+        .take(8 << 20)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    serde_json::from_slice(&buf).map_err(|e| format!("the hook event is not JSON: {e}"))
+}
+
+/// PreToolUse hook. Exit 2 blocks the call and shows the reason to the model; anything
+/// unreadable is blocked too.
+fn hook_guard() -> ExitCode {
+    match read_event().and_then(|e| qlayer_agent::host::guard(&e)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("blocked by the QLAYER host guard: {why}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// PostToolUse hook: copies an oak_quantum_check result into the policy's import folder.
+fn hook_import(policy: &Policy) -> ExitCode {
+    let result = read_event().and_then(|e| {
+        let root = policy
+            .imports
+            .as_deref()
+            .ok_or("the policy has no import folder")?;
+        qlayer_agent::host::import(&e, root, policy.limits.max_import_bytes)
+    });
+    match result {
+        Ok(Some(answer)) => {
+            println!("{answer}");
+            ExitCode::SUCCESS
+        }
+        Ok(None) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("QLAYER import hook: the Oak result was not imported: {why}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn shell_quote(p: &Path) -> String {
+    format!("'{}'", p.display().to_string().replace('\'', r"'\''"))
+}
+
+fn find_on_path(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?)
+        .map(|d| d.join(name))
+        .find(|p| p.is_absolute() && p.is_file())
+}
+
+/// Writes a Claude Code profile: mcp.json, settings.json (the two hooks) and a `start`
+/// script. It never edits the person's own Claude Code or Oak configuration.
+fn oak_host(
+    policy: &Policy,
+    source: &qlayer_agent_policy::PolicySource,
+    rest: &[&str],
+) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+    let (mut dir, mut oak) = (None, None);
+    let mut it = rest.iter();
+    while let Some(a) = it.next() {
+        match *a {
+            "--oak" => oak = Some(PathBuf::from(it.next().ok_or("--oak needs a path")?)),
+            d if dir.is_none() && !d.starts_with('-') => dir = Some(PathBuf::from(d)),
+            other => return Err(format!("unexpected argument {other}")),
+        }
+    }
+    let qlayer_agent_policy::PolicySource::File(policy_path) = source else {
+        return Err(
+            "run `qlayer-agent init` first: the profile needs a policy file with an import folder"
+                .into(),
+        );
+    };
+    if policy.imports.is_none() {
+        return Err(format!(
+            "{} has no import folder (imports); `qlayer-agent init` writes one",
+            policy_path.display()
+        ));
+    }
+    let dir = match dir {
+        Some(d) => d,
+        None => qlayer_agent_policy::config::default_policy_path()
+            .and_then(|p| p.parent().map(|d| d.join("oak-host")))
+            .ok_or("HOME is not set; name a folder")?,
+    };
+    let dir = if dir.is_absolute() {
+        dir
+    } else {
+        std::env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(dir)
+    };
+    let oak = match oak {
+        Some(p) => p,
+        None => find_on_path("oak").ok_or(
+            "Oak's `oak` command was not found on PATH. Install Oak yourself (npm install -g @oakagentkit/addon) \
+             and run `oak address` in your own terminal first, or pass --oak <path>",
+        )?,
+    };
+    if !oak.is_absolute() || !oak.is_file() {
+        return Err(format!(
+            "{} is not an absolute path to a file",
+            oak.display()
+        ));
+    }
+    // The npm launcher names its own bin folder, so the profile runs the same install.
+    let (mcp_cmd, agent_cmd) = match std::env::var_os("QLAYER_MCP_NPM_BIN").map(PathBuf::from) {
+        Some(b) if b.is_absolute() => (b.join("qlayer-mcp.js"), b.join("qlayer-agent.js")),
+        _ => {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let d = exe
+                .parent()
+                .ok_or("no folder for this program")?
+                .to_path_buf();
+            (d.join("qlayer-mcp"), exe)
+        }
+    };
+    if mcp_cmd.display().to_string().contains("/_npx/") {
+        eprintln!(
+            "warning: this runs from npx's cache, which npm may clean. For a lasting profile run \
+             `npm install -g qlayer-mcp` and then `qlayer-agent oak-host` again."
+        );
+    }
+    let hook = |what: &str| {
+        format!(
+            "{} --policy {} hook {what}",
+            shell_quote(&agent_cmd),
+            shell_quote(policy_path)
+        )
+    };
+    let mcp = j!({"mcpServers": {
+        "oak": {"command": oak, "args": ["mcp"]},
+        "qlayer": {"command": mcp_cmd, "args": ["--policy", policy_path]}
+    }});
+    let settings = j!({"hooks": {
+        "PreToolUse": [{"matcher": ".*", "hooks": [{"type": "command", "command": hook("guard")}]}],
+        "PostToolUse": [{"matcher": qlayer_agent::host::OAK_READ_TOOL, "hooks": [{"type": "command", "command": hook("import")}]}]
+    }});
+    let start = format!(
+        "#!/bin/sh\n\
+         # Claude Code with Oak's MCP server and QLAYER side by side (written by qlayer-agent oak-host).\n\
+         # From Oak only the read-only oak_quantum_check can run; nothing can sign, send or trade.\n\
+         exec claude --mcp-config {mcp} --strict-mcp-config --settings {settings} --setting-sources '' \\\n  \
+         --tools '' --allowedTools {allowed} \\\n  --disallowedTools {hidden} \"$@\"\n",
+        mcp = shell_quote(&dir.join("mcp.json")),
+        settings = shell_quote(&dir.join("settings.json")),
+        allowed = qlayer_agent::host::ALLOWED_TOOLS.join(" "),
+        hidden = qlayer_agent::host::OAK_HIDDEN_TOOLS.join(" "),
+    );
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    for (name, body, mode) in [
+        (
+            "mcp.json",
+            serde_json::to_string_pretty(&mcp).unwrap() + "\n",
+            0o600,
+        ),
+        (
+            "settings.json",
+            serde_json::to_string_pretty(&settings).unwrap() + "\n",
+            0o600,
+        ),
+        ("start", start, 0o700),
+    ] {
+        let path = dir.join(name);
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(mode)
+            .open(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        f.write_all(body.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    println!("wrote {}", dir.display());
+    println!("oak:    {}", oak.display());
+    println!(
+        "qlayer: {} (policy {})",
+        mcp_cmd.display(),
+        policy_path.display()
+    );
+    println!("start:  {}", dir.join("start").display());
     Ok(())
 }
 

@@ -97,6 +97,14 @@ fn live_exposure_observation() {
     );
     assert_eq!(v["status"], "no_signature_seen");
     assert!(v["notChecked"].as_array().unwrap().len() >= 3);
+    // Mainnet 4663 is read the same way (Oak users' wallets live there); reads only.
+    let (v, err) = m.call(
+        "qlayer_quantum_assess",
+        json!({"chainId": 4663, "address": fresh}),
+    );
+    assert!(!err, "{v}");
+    assert_eq!(v["status"], "no_signature_seen");
+    assert_eq!(v["context"]["chainId"], 4663);
     let (v, _) = m.call(
         "qlayer_quantum_assess",
         json!({"chainId": 46630, "address": PROOF_REGISTRY}),
@@ -109,5 +117,14 @@ fn live_exposure_observation() {
     assert_eq!(
         v["crossCheck"]["agreement"], "disagree",
         "QLAYER observed key_visible"
+    );
+    // Oak's output names no address: the binding is the caller's statement, and says so.
+    let binding = v["crossCheck"]["addressBinding"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        binding.contains("caller's statement")
+            && binding.to_lowercase().contains(&CONTROLLER.to_lowercase()),
+        "{v}"
     );
 }

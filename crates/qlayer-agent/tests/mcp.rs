@@ -446,11 +446,20 @@ fn m03_c06_unavailable_provider_and_network() {
     assert!(err && code(&e) == "UNAVAILABLE", "{e}");
     let (e, err) = m.call(
         "qlayer_identity_get",
-        json!({"chainId": 4663, "qid": format!("0x{}", "11".repeat(32))}),
+        json!({"chainId": 1, "qid": format!("0x{}", "11".repeat(32))}),
     );
     assert!(
         err && code(&e) == "POLICY_DENIED",
-        "mainnet not configured: {e}"
+        "chain 1 not configured: {e}"
+    );
+    // Mainnet 4663 is configured for reads, but has no QLAYER registry deployment.
+    let (e, err) = m.call(
+        "qlayer_identity_get",
+        json!({"chainId": 4663, "qid": format!("0x{}", "11".repeat(32))}),
+    );
+    assert!(
+        err && code(&e) == "UNAVAILABLE" && e.to_string().contains("no QLAYER registry"),
+        "{e}"
     );
     // C06: with a working provider but no chain, the signature stands on its own.
     let mut v2 = policy_value(&dir);

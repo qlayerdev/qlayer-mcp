@@ -5,7 +5,7 @@ Releases go to npm (`qlayer-mcp`, `qlayer-mcp-linux-x64`, `qlayer-mcp-darwin-arm
 ## Once
 
 1. Create the public repository `qlayerdev/qlayer-mcp` and push `main`.
-2. Create a GitHub environment named `release`, with the secret `NPM_TOKEN`: an npm granular token that may publish `qlayer-mcp`, `qlayer-mcp-linux-x64` and `qlayer-mcp-darwin-arm64`.
+2. Create a GitHub environment named `release`. For each npm package (`qlayer-mcp`, `qlayer-mcp-linux-x64`, `qlayer-mcp-darwin-arm64`), add a trusted publisher on npmjs.com (package Settings → Trusted Publisher → GitHub Actions: `qlayerdev`, `qlayer-mcp`, `release.yml`, environment `release`). A package can only be configured after its first version exists, so the first npm version (0.2.0; 0.1.0 exists only as a GitHub release) is published by hand with an OTP from the CI-built tarballs. A `NPM_TOKEN` secret in the environment remains a fallback; npm refused a 2FA-bypass token for these packages on 2026-12-10 (EOTP).
 3. Publish `qlayer-darwin-arm64@0.1.1` from qlayer-cli (`npm/scripts/publish-darwin.sh` there). On a Mac, qlayer-mcp takes its worker from that package.
 4. Install the registry publisher: `brew install mcp-publisher`.
 
@@ -24,7 +24,7 @@ Releases go to npm (`qlayer-mcp`, `qlayer-mcp-linux-x64`, `qlayer-mcp-darwin-arm
 
    - The `io.github.qlayerdev/*` namespace belongs to the personal GitHub account `qlayerdev`, so `mcp-publisher login github` (browser device flow, signed in as qlayerdev) is enough. A token (`--token`) also works.
    - The registry checks that `mcpName` in the npm package equals `name` in `server.json`.
-   - A version can be published only once. To fix only the metadata, publish a pre-release such as `0.1.0-1` with the npm package still at `0.1.0`.
+   - A version can be published only once. To fix only the metadata, publish a pre-release such as `0.2.0-1` with the npm package still at `0.2.0`.
 
 5. Check the listing at `https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.qlayerdev/qlayer-mcp`.
 

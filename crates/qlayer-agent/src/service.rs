@@ -37,9 +37,10 @@ fn artifact_schema(description: &str) -> Value {
         "properties": {
             "importId": {"type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._-]{0,95}$",
                 "description": "File name of an artifact the user placed in the import directory"},
-            "base64": {"type": "string", "description": "The artifact bytes, base64"}
+            "base64": {"type": "string", "description": "The artifact bytes, base64"},
+            "text": {"type": "string", "description": "The artifact as text, exactly as another tool returned it (UTF-8). Use when no import directory is available"}
         },
-        "oneOf": [{"required": ["importId"]}, {"required": ["base64"]}]
+        "oneOf": [{"required": ["importId"]}, {"required": ["base64"]}, {"required": ["text"]}]
     })
 }
 
@@ -47,8 +48,7 @@ fn object(props: Value, required: &[&str]) -> Value {
     json!({"type": "object", "additionalProperties": false, "properties": props, "required": required})
 }
 
-const CHAIN_ID: &str =
-    "Chain id; only networks in the operator policy (default: Robinhood Chain testnet 46630)";
+const CHAIN_ID: &str = "Chain id; only networks in the operator policy (default: Robinhood Chain testnet 46630, and mainnet 4663 for reads)";
 
 impl Service {
     pub fn new(policy: Policy) -> Result<Self, String> {
@@ -363,6 +363,13 @@ impl Service {
                         &address,
                         self.timeout(),
                     ));
+                    // Oak's output does not name the wallet it describes, so two
+                    // reports for different addresses can be byte-identical.
+                    let binding = format!(
+                        "The report does not name an address. That it describes {} is the \
+                         caller's statement; QLAYER compared the claim with that address only.",
+                        address
+                    );
                     out["crossCheck"] = match observed {
                         Ok(o) => {
                             let reported = out["reported"]["status"]
@@ -371,9 +378,11 @@ impl Service {
                                 .to_string();
                             let agreement =
                                 oak::compare(&reported, o["status"].as_str().unwrap_or_default());
-                            json!({"agreement": agreement, "qlayerObservation": o})
+                            json!({"agreement": agreement, "addressBinding": binding,
+                                   "qlayerObservation": o})
                         }
-                        Err(d) => json!({"agreement": "unavailable", "error": d}),
+                        Err(d) => json!({"agreement": "unavailable", "addressBinding": binding,
+                                         "error": d}),
                     };
                 }
                 Ok(out)

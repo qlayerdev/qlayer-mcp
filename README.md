@@ -1,10 +1,10 @@
 # qlayer-mcp
 
-A read-only MCP server for post-quantum signature verification. It checks QLP-001 proofs signed with Dilithium or Falcon, reads the QLAYER identity and proof registries on Robinhood Chain testnet, and reports whether an address has exposed its public key.
+A read-only MCP server for post-quantum signature verification. It checks QLP-001 proofs signed with Dilithium or Falcon, reads the QLAYER identity and proof registries on Robinhood Chain testnet, and reports whether an address has exposed its public key (testnet and mainnet). It can run next to [Oak Agent Kit](https://oakagentkit.org)'s MCP server and cross-check Oak's quantum-exposure report (see [Use with Oak's MCP server](#use-with-oaks-mcp-server)).
 
 It cannot trade, transfer assets, sign on its own, read arbitrary files or URLs, or run other tools. Every check is reported separately. A missing check is reported as indeterminate, never as a pass.
 
-> **Experimental, testnet only, not audited.** Dilithium here is Cellframe DAP MODE_1 (pre-FIPS 204, not ML-DSA), and the Falcon implementation is not certified. Do not rely on it for anything of value.
+> **Experimental, not audited.** Registries and signing are testnet only; on mainnet it only reads (key-exposure observation). Dilithium here is Cellframe DAP MODE_1 (pre-FIPS 204, not ML-DSA), and the Falcon implementation is not certified. Do not rely on it for anything of value.
 
 ## Use it in an MCP host
 
@@ -30,7 +30,8 @@ With no configuration, the server uses a built-in read-only policy:
 
 - the read tools only;
 - Robinhood Chain testnet (46630) through its public RPC, with the QLAYER registry addresses built in;
-- no import folder, so artifacts are passed inline as base64;
+- Robinhood Chain mainnet (4663) through its public RPC, for reads only (`qlayer_quantum_assess` and cross-checks); there is no QLAYER registry on mainnet;
+- no import folder, so artifacts are passed inline (base64 or text);
 - no signing and no writes.
 
 Give the server its own host profile. If the same host also runs a wallet or trading server, the model gets those tools too, and qlayer-mcp cannot restrict another server.
@@ -51,14 +52,50 @@ Give the server its own host profile. If the same host also runs a wallet or tra
 | `qlayer_crypto_benchmark` | Fixed sign/verify and tamper suites on throw-away keys |
 | `qlayer_attestation_status` | Where a staged attestation request stands |
 
-Pass an artifact as `{"base64": "..."}`. If a policy file names an import folder, you can also pass `{"importId": "<file name>"}` for a file placed in that folder.
+Pass an artifact as `{"base64": "..."}`, or as `{"text": "..."}` for text exactly as another tool returned it (the result then says `inline-text`, because a model may have retyped it). If a policy file names an import folder, you can also pass `{"importId": "<file name>"}` for a file placed in that folder.
 
 ### Oak Agent Kit artifacts
 
 qlayer-mcp can check artifacts that you export from [Oak Agent Kit](https://oakagentkit.org) yourself. It never connects to Oak, and it is not affiliated with or endorsed by Oak.
 
 - **Approval receipts.** Oak keeps receipts in `approval-receipts.jsonl` as a hash chain: each line carries a hash of its own content and of the line before it. qlayer-mcp recomputes the chain independently. A changed, removed, reordered or truncated line marks provenance `invalid`. An intact chain is **not** proof that Oak wrote the log, because the receipts carry no signature: anyone who can write the file could rewrite all of it and re-link it. Provenance therefore stays `unavailable`, and the result stays `indeterminate`.
-- **`oak_quantum_check` output.** It is checked against Oak's documented fields and kept as reported. With `crossCheck`, qlayer-mcp compares it with its own reading of the same address.
+- **`oak_quantum_check` output.** It is checked against Oak's documented fields and kept as reported. With `crossCheck`, qlayer-mcp compares it with its own reading of the same address. Oak's output does not name the address it describes, so the result says that the address is the caller's statement (`crossCheck.addressBinding`).
+
+## Use with Oak's MCP server
+
+You can run Oak Agent Kit's own MCP server (`oak mcp`) and qlayer-mcp side by side in Claude Code. Oak checks whether your wallet's public key is already visible on Robinhood Chain (`oak_quantum_check`); qlayer-mcp checks that report and compares it with its own reading of the chain. The two servers never talk to each other: the host passes Oak's output to qlayer-mcp. qlayer-mcp is not affiliated with or endorsed by Oak.
+
+`qlayer-agent oak-host` writes a separate Claude Code profile for this. In that profile, only one Oak tool can run: the read-only `oak_quantum_check`. Nothing can sign, send, swap, bridge or change Oak's settings. Your normal Claude Code setup and your Oak configuration are not changed.
+
+1. Install Oak and set up your wallet **yourself, in your own terminal**, as Oak's documentation describes (for example `npm install -g @oakagentkit/addon`, then `oak address`). Never let an agent run `oak init` or `oak export`.
+2. Install qlayer-mcp, write a policy, and write the profile:
+
+   ```sh
+   npm install -g qlayer-mcp
+   qlayer-agent init
+   qlayer-agent oak-host        # writes ~/.qlayer-agent/oak-host/{mcp.json,settings.json,start}
+   ```
+
+3. Start Claude Code with the profile, and ask for the check:
+
+   ```sh
+   ~/.qlayer-agent/oak-host/start
+   ```
+
+   > Run oak_quantum_check on my Oak wallet and cross-check it with QLAYER. My wallet address is 0x….
+
+What the profile does:
+
+- Only the `oak` and `qlayer` servers are loaded (`--strict-mcp-config`), and Claude Code's built-in tools (shell, files, web) are off.
+- Every Oak tool except `run_read_tool` is hidden. Oak lists `oak_quantum_check` behind its generic `run_read_tool`, so a hook (`qlayer-agent hook guard`) checks every call: `run_read_tool` runs only with `name: oak_quantum_check` and at most a wallet address. Anything else is blocked before it runs, even if you approve it.
+- A second hook (`qlayer-agent hook import`) copies Oak's exact output into qlayer-mcp's import folder and tells the model its import id, so the report reaches qlayer-mcp unchanged.
+
+Notes:
+
+- Oak's output names no address. When you check Oak's own wallet, give the model the address so it can cross-check it.
+- `no_signature_seen` is not proof that a key was never exposed, and no result means "quantum-safe". Every account on Robinhood Chain signs with secp256k1 today.
+- Hosts without hooks (Claude Desktop, Cursor and others) cannot enforce the guard. If you use one, allow only Oak's `run_read_tool` and approve every call yourself; the model can pass the report as `{"text": ...}`.
+- Install qlayer-mcp globally: a profile made from `npx` points into npm's cache, which npm may clean.
 
 ## Policy
 

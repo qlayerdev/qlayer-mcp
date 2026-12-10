@@ -5,6 +5,7 @@
 //! person runs at a local terminal to review and approve a staged attestation; it is the
 //! only path to a persistent key, and it signs through the existing `qlayer sign`.
 pub mod chain;
+pub mod host;
 pub mod imports;
 pub mod input;
 pub mod mcp;

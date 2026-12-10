@@ -118,15 +118,15 @@ pub fn artifact(
     imports: Option<&ImportRoot>,
     max: usize,
 ) -> Result<(Vec<u8>, String), Denial> {
-    let a = Args::new(v, &["importId", "base64"])?;
-    match (a.opt("importId"), a.opt("base64")) {
-        (Some(Value::String(id)), None) => {
+    let a = Args::new(v, &["importId", "base64", "text"])?;
+    match (a.opt("importId"), a.opt("base64"), a.opt("text")) {
+        (Some(Value::String(id)), None, None) => {
             let Some(root) = imports else {
                 return deny(ErrorCode::PolicyDenied, "no import directory is configured");
             };
             Ok((root.read(id, max)?, format!("import:{id}")))
         }
-        (None, Some(Value::String(b))) => {
+        (None, Some(Value::String(b)), None) => {
             if b.len() > max.div_ceil(3) * 4 + 4 {
                 return deny(ErrorCode::LimitExceeded, format!("{k} exceeds {max} bytes"));
             }
@@ -141,8 +141,16 @@ pub fn artifact(
             }
             Ok((bytes, "inline".into()))
         }
+        // For hosts that cannot hand over files: the text as the host passed it, UTF-8. The
+        // source says so, because a model may have retyped it.
+        (None, None, Some(Value::String(t))) => {
+            if t.len() > max {
+                return deny(ErrorCode::LimitExceeded, format!("{k} exceeds {max} bytes"));
+            }
+            Ok((t.clone().into_bytes(), "inline-text".into()))
+        }
         _ => invalid(format!(
-            "{k} must be {{\"importId\": string}} or {{\"base64\": string}}"
+            "{k} must be one of {{\"importId\": string}}, {{\"base64\": string}} or {{\"text\": string}}"
         )),
     }
 }

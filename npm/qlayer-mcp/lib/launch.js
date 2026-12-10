@@ -63,6 +63,8 @@ module.exports = function launch(name) {
   const bin = executable(path.join(own, 'bin', name));
 
   const env = { ...process.env };
+  // qlayer-agent oak-host writes this install's commands into the profile it makes.
+  env.QLAYER_MCP_NPM_BIN = path.join(__dirname, '..', 'bin');
   const qlayer = packageDir('qlayer', [__dirname]);
   const cryptoPkg = packageDir(`qlayer-${key}`, [qlayer, __dirname].filter(Boolean));
   if (cryptoPkg) {

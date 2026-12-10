@@ -26,6 +26,9 @@ fn no_policy_file_uses_the_builtin_read_only_policy() {
     );
     assert_eq!(s["networks"][0]["chainId"], 46630);
     assert_eq!(s["networks"][0]["registries"], "built-in testnet record");
+    // Mainnet is there for reads only: no QLAYER registry, no writes.
+    assert_eq!(s["networks"][1]["chainId"], 4663);
+    assert_eq!(s["networks"][1]["registries"], "none");
     assert_eq!(s["imports"], "not configured");
     assert_eq!(s["signing"], "disabled");
     assert_eq!(s["registryWrites"], "disabled");

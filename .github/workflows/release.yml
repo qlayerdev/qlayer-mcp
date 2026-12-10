@@ -90,6 +90,13 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
 
+      # npm trusted publishing (OIDC from this workflow, no token, no OTP) needs npm 11.5.1 or
+      # later. Configure it per package on npmjs.com: GitHub Actions, repository
+      # qlayerdev/qlayer-mcp, workflow release.yml, environment release. NPM_TOKEN is only the
+      # fallback for a package that has no trusted publisher yet.
+      - name: npm with trusted publishing
+        run: npm install -g npm@^11.5.1 && npm --version
+
       - name: npm publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

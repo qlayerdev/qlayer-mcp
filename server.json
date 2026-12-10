@@ -8,20 +8,20 @@
     "source": "github"
   },
   "websiteUrl": "https://qlayer.xyz",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "qlayer-mcp",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "QLAYER_AGENT_POLICY",
-          "description": "Absolute path of a policy file (qlayer-agent init writes one). Unset: ~/.qlayer-agent/policy.json if it exists, else the built-in read-only testnet policy.",
+          "description": "Absolute path of a policy file (qlayer-agent init writes one). Unset: ~/.qlayer-agent/policy.json if it exists, else the built-in read-only policy (testnet, plus mainnet reads).",
           "isRequired": false,
           "isSecret": false,
           "format": "filepath"
