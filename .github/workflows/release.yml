@@ -3,10 +3,11 @@
 #   2. the GitHub release gets the archives and SHA256SUMS;
 #   3. npm gets the platform packages, then the qlayer-mcp package that depends on them.
 # The MCP Registry entry (server.json) is published by hand afterwards: see RELEASING.md.
-# Linux is required. If no macOS runner picked up its job, the release goes out without the macOS
-# package, and npm/scripts/publish-darwin.sh adds it from a Mac afterwards; until then npm skips
-# the missing optional dependency and `qlayer-mcp` on a Mac says the platform package is missing.
-# Needs the repository secret NPM_TOKEN (an npm automation or granular token that may publish
+# Linux is required. macOS is built only when the repository variable MACOS_CI is "true" (see
+# ci.yml); otherwise, or if that job fails, the release goes out without the macOS package, and
+# npm/scripts/publish-darwin.sh adds it from a Mac afterwards. Until then npm skips the missing
+# optional dependency, and `qlayer-mcp` on a Mac says the platform package is missing.
+# Needs the secret NPM_TOKEN in the environment "release" (an npm granular token that may publish
 # qlayer-mcp, qlayer-mcp-darwin-arm64 and qlayer-mcp-linux-x64). Re-running the workflow skips whatever is
 # already published.
 name: release

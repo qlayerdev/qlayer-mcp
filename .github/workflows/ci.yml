@@ -24,15 +24,15 @@ jobs:
     if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
+      # Linux always. macOS only when the repository variable MACOS_CI is "true": this account
+      # usually gets no macOS arm64 runner, and a job that is never picked up stays queued and
+      # holds the release back. Without it, the macOS package is built and published from a Mac
+      # with npm/scripts/publish-darwin.sh.
       matrix:
-        include:
-          - os: ubuntu-22.04 # glibc 2.35: the oldest glibc the Linux binaries need
-            target: linux-x64
-          - os: macos-26 # Apple silicon; binaries still target macOS 13
-            target: darwin-arm64
+        include: ${{ fromJSON(vars.MACOS_CI == 'true' && '[{"os":"ubuntu-22.04","target":"linux-x64"},{"os":"macos-26","target":"darwin-arm64"}]' || '[{"os":"ubuntu-22.04","target":"linux-x64"}]') }}
+    # ubuntu-22.04: glibc 2.35, the oldest glibc the Linux binaries need. macos-26: Apple silicon;
+    # the binaries still target macOS 13.
     runs-on: ${{ matrix.os }}
-    # GitHub often has no macOS arm64 runner for this account. That must not hold back the Linux
-    # release: the macOS package is then published from a Mac with npm/scripts/publish-darwin.sh.
     continue-on-error: ${{ matrix.target == 'darwin-arm64' }}
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'

@@ -13,7 +13,7 @@ Releases go to npm (`qlayer-mcp`, `qlayer-mcp-linux-x64`, `qlayer-mcp-darwin-arm
 
 1. Set the same version in `Cargo.toml` (`[workspace.package]`) and in `server.json` (`version`, and `packages[0].version`). `npm/scripts/package.mjs` refuses to build the package if they differ.
 2. Commit, then tag `v<version>` and push the tag. `release.yml` builds, tests and audits the release. It then publishes the GitHub release and the npm packages.
-3. If no macOS runner picked up the job, check out the tag on a Mac and run `npm/scripts/publish-darwin.sh`. Set `QLAYER_WORKER` and `QLAYER_CLI` to a qlayer-cli v0.1.1 build first.
+3. CI builds macOS only when the repository variable `MACOS_CI` is `true` (this account usually has no macOS runner, and a queued job would hold the release). Otherwise, check out the tag on a Mac and run `npm/scripts/publish-darwin.sh`. Set `QLAYER_WORKER` and `QLAYER_CLI` to a qlayer-cli v0.1.1 build first.
 4. Publish the registry entry, after the npm package exists:
 
    ```sh
