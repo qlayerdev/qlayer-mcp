@@ -58,7 +58,13 @@ module.exports = function launch(name) {
   const own = packageDir(`qlayer-mcp-${key}`, [__dirname]);
   if (!own) {
     if (isMusl()) fail(name, `the prebuilt Linux binary needs glibc; this system uses musl. Build from source: ${SOURCE}`);
-    fail(name, `the qlayer-mcp-${key} package is not installed. It is an optional dependency: reinstall without --omit=optional or --no-optional.`);
+    const version = require('../package.json').version;
+    fail(
+      name,
+      `the qlayer-mcp-${key} package is not installed. Either no ${key} build of qlayer-mcp ${version} is published yet ` +
+        `(see https://github.com/qlayerdev/qlayer-mcp/releases, or install an earlier version), or optional dependencies ` +
+        `were left out: reinstall without --omit=optional or --no-optional.`,
+    );
   }
   const bin = executable(path.join(own, 'bin', name));
 

@@ -3,7 +3,7 @@
 # release whose workflow found no macOS runner. Run it after the release workflow has published
 # the Linux packages, from a clean checkout of the release tag:
 #
-#   git checkout v0.2.0
+#   git checkout v0.2.1
 #   QLAYER_WORKER=/abs/qlayer-cli/target/release/qlayer-crypto-worker \
 #   QLAYER_CLI=/abs/qlayer-cli/target/release/qlayer npm/scripts/publish-darwin.sh
 #

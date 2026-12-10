@@ -7,9 +7,10 @@
 # ci.yml); otherwise, or if that job fails, the release goes out without the macOS package, and
 # npm/scripts/publish-darwin.sh adds it from a Mac afterwards. Until then npm skips the missing
 # optional dependency, and `qlayer-mcp` on a Mac says the platform package is missing.
-# Needs the secret NPM_TOKEN in the environment "release" (an npm granular token that may publish
-# qlayer-mcp, qlayer-mcp-darwin-arm64 and qlayer-mcp-linux-x64). Re-running the workflow skips whatever is
-# already published.
+# npm publishing uses trusted publishing only (OIDC, no token, no OTP): each package has a trusted
+# publisher on npmjs.com for this repository, workflow release.yml, environment "release". A package
+# without one cannot be published here; publish its first version by hand. Re-running the workflow
+# skips whatever is already published.
 name: release
 
 on:
@@ -33,7 +34,7 @@ jobs:
     environment: release
     permissions:
       contents: write # the GitHub release
-      id-token: write # npm provenance
+      id-token: write # npm trusted publishing and provenance
     steps:
       - uses: actions/checkout@v4
 
@@ -92,14 +93,13 @@ jobs:
 
       # npm trusted publishing (OIDC from this workflow, no token, no OTP) needs npm 11.5.1 or
       # later. Configure it per package on npmjs.com: GitHub Actions, repository
-      # qlayerdev/qlayer-mcp, workflow release.yml, environment release. NPM_TOKEN is only the
-      # fallback for a package that has no trusted publisher yet.
+      # qlayerdev/qlayer-mcp, workflow release.yml, environment release. No token is passed: a
+      # 2FA-bypass token was refused with EOTP, and a stale one must not shadow OIDC.
       - name: npm with trusted publishing
         run: npm install -g npm@^11.5.1 && npm --version
 
       - name: npm publish
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
           NPM_TAG: ${{ steps.version.outputs.npm_tag }}
         run: |

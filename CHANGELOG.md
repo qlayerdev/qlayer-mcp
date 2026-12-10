@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.1
+
+- On a platform whose package of this version is not published yet, `qlayer-mcp` says so and points to the releases. Before, it only suggested reinstalling with optional dependencies.
+- Releases publish to npm through trusted publishing only (no token).
+
+## 0.2.0
 
 The first version for npm. Version 0.1.0 exists only as a GitHub release.
 
