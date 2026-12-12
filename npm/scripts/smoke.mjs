@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs an installed qlayer-mcp the way an MCP host does and checks the essentials: the
-// handshake, the 11 read tools only, a working crypto provider, the built-in testnet record,
+// handshake, the 13 read tools only (with the two Raeto checks), a working crypto provider, the built-in testnet record,
 // and a real verification (a valid signature passes, a changed payload fails).
 //
 //   node npm/scripts/smoke.mjs <command> [args...]      e.g.  node smoke.mjs npx qlayer-mcp
@@ -54,7 +54,9 @@ const init = await rpc('initialize', { protocolVersion: '2025-11-25', capabiliti
 if (!init.result?.serverInfo) fail('no serverInfo');
 child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
 const tools = (await rpc('tools/list', {})).result?.tools?.map((t) => t.name) ?? [];
-if (tools.length !== 11 || !tools.every((t) => t.startsWith('qlayer_'))) fail(`unexpected tools: ${tools}`);
+if (tools.length !== 13 || !tools.every((t) => t.startsWith('qlayer_'))) fail(`unexpected tools: ${tools}`);
+for (const t of ['qlayer_raeto_record_verify', 'qlayer_raeto_trust_verify']) if (!tools.includes(t)) fail(`missing tool ${t}`);
+if (tools.includes('qlayer_raeto_record_attest')) fail('the built-in policy lists the signing tool qlayer_raeto_record_attest');
 const { v: status } = await call('qlayer_status', {});
 if (status?.provider?.status !== 'available') fail(`provider: ${JSON.stringify(status?.provider)}`);
 if (status?.networks?.[0]?.registries !== 'built-in testnet record') fail(`registries: ${JSON.stringify(status?.networks)}`);
