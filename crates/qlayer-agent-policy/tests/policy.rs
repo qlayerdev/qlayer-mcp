@@ -576,7 +576,7 @@ fn builtin_policy_is_read_only() {
     let p = Policy::builtin();
     assert!(!p.signing.enabled && !p.chain_writes.enabled);
     assert!(p.imports.is_none() && p.audit_log.is_none() && p.worker.is_none());
-    assert_eq!(p.read.allow.len(), 11);
+    assert_eq!(p.read.allow.len(), 13);
     // Testnet for everything; mainnet only for reads (exposure observation). No writes anywhere.
     let ids: Vec<u64> = p.networks.iter().map(|n| n.chain_id).collect();
     assert_eq!(ids, [46630, 4663]);

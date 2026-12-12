@@ -229,3 +229,77 @@ fn a01_wrong_answer_rejects() {
         "rejected"
     );
 }
+
+/// RecordGuard PQ-01, PQ-02 (QEXP-RAETO-001 machinery, live): the agent stages QLAYER's own
+/// report on agent 20515's Raeto record, read from Robinhood Chain mainnet; a person approves
+/// at a terminal; the test-only key signs with the native provider; a fresh process verifies
+/// the bundle against the exact report bytes and rejects a changed byte. Runs only with
+/// QLAYER_LIVE=1. The key is a throw-away test key, not anyone's identity.
+#[test]
+fn raeto_record_attestation_live() {
+    if std::env::var("QLAYER_LIVE").as_deref() != Ok("1") {
+        eprintln!("NOT RUN: set QLAYER_LIVE=1 for the live Raeto attestation test");
+        return;
+    }
+    let dir = tmp("raeto-attest");
+    let (ks, key) = new_key(&dir);
+    let mut v = policy_value(&dir);
+    v["signing"]["enabled"] = json!(true);
+    v["signing"]["allowedKeys"] = json!([key]);
+    v["signing"]["keystore"] = json!(ks);
+    v["limits"]["verificationTimeoutSeconds"] = json!(60);
+    let policy = write_policy(&dir, &v);
+    let mut m = Mcp::start(&policy);
+    assert!(
+        m.tool_names()
+            .iter()
+            .any(|n| n == "qlayer_raeto_record_attest")
+    );
+
+    // The model chooses only the agent, purpose and key; it never supplies the report.
+    let (r, err) = m.call(
+        "qlayer_raeto_record_attest",
+        json!({"agentId": "20515", "purpose": "raeto.record.attested", "keyId": key}),
+    );
+    assert!(!err, "{r}");
+    assert_eq!(r["reportOverall"], "VERIFIED_FOR_SCOPE", "{r}");
+    let report = qlayer_raeto::canonical::canonical(&r["report"]).unwrap();
+    let sha = r["artifactSha256"].as_str().unwrap().to_string();
+    assert_eq!(
+        sha,
+        qlayer_agent_policy::approval::sha256_hex(report.as_bytes()),
+        "the staged bytes are the canonical report"
+    );
+    let id = r["requestId"].as_str().unwrap().to_string();
+    let (ok, screen) = approve_in_pty(&policy, &id, &sha[2..10], Some(PASS));
+    assert!(ok, "approval failed:\n{screen}");
+    let (s, _) = m.call("qlayer_attestation_status", json!({"requestId": id}));
+    assert_eq!(s["result"]["state"], "signed", "{s}");
+    let bundle = serde_json::to_vec(&s["result"]["bundle"]).unwrap();
+    assert_eq!(
+        s["result"]["bundle"]["envelope"]["action"],
+        "raeto.record.attested"
+    );
+
+    drop(m);
+    let d2 = tmp("raeto-fresh");
+    let mut fresh = Mcp::start(&write_policy(&d2, &policy_value(&d2)));
+    let (r, err) = fresh.call(
+        "qlayer_verify_proof",
+        json!({"proof": {"base64": b64(&bundle)}, "payload": {"base64": b64(report.as_bytes())}}),
+    );
+    assert!(!err, "{r}");
+    assert_eq!(r["checks"]["signature"]["status"], "valid", "{r}");
+    assert_eq!(r["checks"]["payloadIntegrity"]["status"], "valid", "{r}");
+    let mut tampered = report.clone().into_bytes();
+    let at = report.find("VERIFIED_FOR_SCOPE").unwrap();
+    tampered[at] = b'X';
+    let (r, _) = fresh.call(
+        "qlayer_verify_proof",
+        json!({"proof": {"base64": b64(&bundle)}, "payload": {"base64": b64(&tampered)}}),
+    );
+    assert_eq!(r["overall"], "fail", "{r}");
+    std::fs::write(dir.join("raeto-20515.report.json"), report.as_bytes()).unwrap();
+    std::fs::write(dir.join("raeto-20515.proof.json"), &bundle).unwrap();
+    eprintln!("evidence: {}", dir.display());
+}

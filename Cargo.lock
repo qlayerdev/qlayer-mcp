@@ -164,6 +164,7 @@ dependencies = [
  "alloy-primitives",
  "alloy-rlp",
  "borsh",
+ "k256",
  "serde",
  "thiserror",
 ]
@@ -2874,7 +2875,7 @@ dependencies = [
 
 [[package]]
 name = "qlayer-agent"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "alloy",
  "base64 0.22.1",
@@ -2884,7 +2885,9 @@ dependencies = [
  "qlayer-chain",
  "qlayer-crypto",
  "qlayer-proof",
+ "qlayer-raeto",
  "qlayer-types",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
@@ -2894,7 +2897,7 @@ dependencies = [
 
 [[package]]
 name = "qlayer-agent-policy"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.3.4",
  "hex",
@@ -2942,6 +2945,19 @@ dependencies = [
  "serde_json",
  "sha2",
  "sha3 0.10.9",
+ "thiserror",
+]
+
+[[package]]
+name = "qlayer-raeto"
+version = "0.3.0"
+dependencies = [
+ "alloy",
+ "base64 0.22.1",
+ "hex",
+ "qlayer-agent-policy",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

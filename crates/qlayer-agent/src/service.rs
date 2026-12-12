@@ -7,11 +7,13 @@ use crate::input::Args;
 use crate::oak;
 use crate::provider::{ReadProvider, Unavailable};
 use crate::qwatch;
+use crate::raeto;
 use crate::verify::{self, ProviderInfo};
 use qlayer_agent_policy::approval::{self, NewRequest, State, Store};
 use qlayer_agent_policy::audit::{AuditLog, Record, truncate};
 use qlayer_agent_policy::error::{Denial, ErrorCode, deny};
 use qlayer_agent_policy::{Caller, Capability, Level, Policy, authorize, resolve_tool};
+use qlayer_raeto::{canonical::canonical, record, trust};
 use qlayer_types::AlgorithmId;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -49,6 +51,11 @@ fn object(props: Value, required: &[&str]) -> Value {
 }
 
 const CHAIN_ID: &str = "Chain id; only networks in the operator policy (default: Robinhood Chain testnet 46630, and mainnet 4663 for reads)";
+
+fn agent_id_schema() -> Value {
+    json!({"type": "string", "pattern": "^(0|[1-9][0-9]{0,77})$",
+           "description": "ERC-8004 agent id on Robinhood Chain mainnet, in decimal (for example \"20515\")"})
+}
 
 impl Service {
     pub fn new(policy: Policy) -> Result<Self, String> {
@@ -221,6 +228,37 @@ impl Service {
                     &["artifact", "purpose", "mediaType", "keyId"],
                 ),
                 false,
+            ),
+            Capability::RaetoRecordVerify => (
+                "Verify a Raeto account record",
+                "RecordGuard. Reads an agent's Raeto account record (raeto-account/v1) from Robinhood Chain mainnet and checks it independently: the five checks of Raeto's reference verifier (found, files, chain, anchors, corrections), the profile's own rules, and source finality. One status per check (PASS, FAIL, UNAVAILABLE, NOT_CHECKED). The figures are Raeto's statement and are not checked; this is not a credit or trust assessment.",
+                object(json!({"agentId": agent_id_schema()}), &["agentId"]),
+                true,
+            ),
+            Capability::RaetoTrustVerify => (
+                "Verify a Raeto trust answer",
+                "RecordGuard. Fetches Raeto's public Trust API answer for an agent and checks its EIP-712 signatures against Raeto's pinned attester (domain, types, signer, agent, validity), compares the readable fields with the signed values, and lists what no signature covers. Never judges the agent: Raeto's verdict is not repeated as a QLAYER result.",
+                object(
+                    json!({
+                        "agentId": agent_id_schema(),
+                        "crossCheckRecord": {"type": "boolean", "description": "Also read the on-chain record and check that the signed latestStatement is one of its statements"}
+                    }),
+                    &["agentId"],
+                ),
+                true,
+            ),
+            Capability::RaetoRecordAttest => (
+                "Stage an attestation of a Raeto record check",
+                "RecordGuard. Checks the record again and stages QLAYER's exact report bytes for a post-quantum attestation; the model never supplies or edits the report. Nothing is signed: the operator reviews and approves at a local terminal with `qlayer-agent approve`. The attestation is QLAYER's statement about what it checked, never Raeto's issuer signature.",
+                object(
+                    json!({
+                        "agentId": agent_id_schema(),
+                        "purpose": {"type": "string", "enum": self.policy.signing.purposes},
+                        "keyId": {"type": "string", "enum": self.policy.signing.allowed_keys}
+                    }),
+                    &["agentId", "purpose", "keyId"],
+                ),
+                true,
             ),
             _ => unreachable!("not an agent tool"),
         };
@@ -476,19 +514,7 @@ impl Service {
                 let purpose = a.str("purpose", 64)?;
                 let media_type = a.str("mediaType", 127)?;
                 let key_id = a.str("keyId", 66)?;
-                let s = &self.policy.signing;
-                if !s.purposes.iter().any(|p| p == purpose) {
-                    return deny(
-                        ErrorCode::PolicyDenied,
-                        "purpose is not in the operator's allowlist",
-                    );
-                }
-                if !s.allowed_keys.iter().any(|k| k == key_id) {
-                    return deny(
-                        ErrorCode::PolicyDenied,
-                        "key is not in the operator's allowlist",
-                    );
-                }
+                self.check_purpose_and_key(purpose, key_id)?;
                 if media_type.is_empty()
                     || !media_type.contains('/')
                     || media_type.bytes().any(|c| !(0x21..0x7f).contains(&c))
@@ -523,12 +549,105 @@ impl Service {
                     "next": format!("Nothing is signed yet. The operator reviews and approves at a local terminal: qlayer-agent approve {}. The agent cannot approve.", staged.id),
                 }))
             }
+            Capability::RaetoRecordVerify => {
+                let a = Args::new(args, &["agentId"])?;
+                let report = self.raeto_record(a.str("agentId", 78)?)?;
+                let bytes = canonical(&report).map_err(|e| {
+                    Denial::new(ErrorCode::Unavailable, format!("report encoding: {e}"))
+                })?;
+                Ok(json!({
+                    "report": report,
+                    "reportSha256": approval::sha256_hex(bytes.as_bytes()),
+                    "reportEncoding": "canonical JSON (keys sorted, no whitespace); the bytes qlayer_raeto_record_attest would stage",
+                }))
+            }
+            Capability::RaetoTrustVerify => {
+                let a = Args::new(args, &["agentId", "crossCheckRecord"])?;
+                let id = a.str("agentId", 78)?;
+                let cross = a.opt_bool("crossCheckRecord")?;
+                let (answer, attester) = self.rt.block_on(raeto::trust(id, self.timeout()))?;
+                let mut r = trust::verify(id, &answer, attester.as_ref().ok(), crate::now());
+                if let Err(e) = &attester {
+                    r["attesterDocumentError"] = json!(e);
+                }
+                if cross {
+                    r["recordCrossCheck"] = match self.raeto_record(id) {
+                        Ok(rec) => record_cross_check(&r, &rec),
+                        Err(d) => json!({"status": "UNAVAILABLE", "detail": d.message}),
+                    };
+                }
+                Ok(r)
+            }
+            Capability::RaetoRecordAttest => {
+                let a = Args::new(args, &["agentId", "purpose", "keyId"])?;
+                let id = a.str("agentId", 78)?;
+                let purpose = a.str("purpose", 64)?;
+                let key_id = a.str("keyId", 66)?;
+                self.check_purpose_and_key(purpose, key_id)?;
+                let store = self
+                    .store
+                    .as_ref()
+                    .ok_or_else(|| Denial::new(ErrorCode::PolicyDenied, "signing is disabled"))?;
+                let report = self.raeto_record(id)?;
+                let bytes = canonical(&report).map_err(|e| {
+                    Denial::new(ErrorCode::Unavailable, format!("report encoding: {e}"))
+                })?;
+                let source = format!("raeto-record:{id}@{}", report["source"]["block"]);
+                let (staged, digest) = store.prepare(
+                    &NewRequest {
+                        purpose,
+                        media_type: "application/json",
+                        key_id,
+                        source: &source,
+                        policy_revision: &self.policy.revision,
+                        ttl_seconds: self.policy.limits.approval_ttl_seconds,
+                    },
+                    bytes.as_bytes(),
+                    crate::now(),
+                )?;
+                Ok(json!({
+                    "requestId": staged.id,
+                    "requestDigest": digest,
+                    "artifactSha256": staged.artifact_sha256,
+                    "expiresAt": staged.expires_at,
+                    "state": "pending",
+                    "reportOverall": report["overall"],
+                    "report": report,
+                    "next": format!("Nothing is signed yet. The operator reviews and approves at a local terminal: qlayer-agent approve {}. The agent cannot approve.", staged.id),
+                    "meaning": "Once signed, this is QLAYER's post-quantum attestation of what QLAYER checked. It is not Raeto's issuer signature and does not make the record's figures true.",
+                }))
+            }
             Capability::ExecuteAuthorizedSign
             | Capability::PrepareRegistryWrite
             | Capability::SubmitAuthorizedRegistryWrite => {
                 deny(ErrorCode::AuthRequired, "not available to the agent")
             }
         }
+    }
+
+    fn check_purpose_and_key(&self, purpose: &str, key_id: &str) -> Result<(), Denial> {
+        let s = &self.policy.signing;
+        if !s.purposes.iter().any(|p| p == purpose) {
+            return deny(
+                ErrorCode::PolicyDenied,
+                "purpose is not in the operator's allowlist",
+            );
+        }
+        if !s.allowed_keys.iter().any(|k| k == key_id) {
+            return deny(
+                ErrorCode::PolicyDenied,
+                "key is not in the operator's allowlist",
+            );
+        }
+        Ok(())
+    }
+
+    /// Reads and checks one agent's Raeto record.
+    pub fn raeto_record(&self, agent_id: &str) -> Result<Value, Denial> {
+        let snap = self
+            .rt
+            .block_on(raeto::snapshot(&self.policy, agent_id, self.timeout()))?;
+        Ok(record::verify(&snap, verifier_name()))
     }
 
     fn verify(
@@ -623,7 +742,44 @@ impl Service {
                 "connection": "none: Oak evidence enters only as artifacts the user selects",
                 "nativeIntegration": "not approved by Oak maintainers; none claimed",
             },
+            "raeto": {
+                "reads": "public only: Raeto's records on Robinhood Chain mainnet through the policy's RPC endpoint, and Raeto's public trust answers from api.raeto.cc. No Raeto API key exists in this program.",
+                "trustRoots": {"writers": qlayer_raeto::WRITERS, "anchorWallet": qlayer_raeto::ANCHOR_WALLET, "trustAttester": qlayer_raeto::TRUST_ATTESTER, "pinned": qlayer_raeto::SPEC_RETRIEVED},
+                "compute": "not available: Raeto inference needs an owner-funded key and a budget broker, not built",
+                "receipts": "not available: no genuine owner export or export schema to check against",
+                "partnership": "none; Raeto has not reviewed or endorsed this",
+            },
             "capabilities": caps,
         })
+    }
+}
+
+/// `qlayer-mcp <version>`, as reports name their verifier.
+pub fn verifier_name() -> &'static str {
+    concat!("qlayer-mcp ", env!("CARGO_PKG_VERSION"))
+}
+
+/// Whether the trust answer's signed `latestStatement` is a statement of the record QLAYER
+/// read and checked itself.
+fn record_cross_check(trust: &Value, rec: &Value) -> Value {
+    let Some(latest) = trust["raetoSignedValues"]["agentTrust"]["latestStatement"].as_str() else {
+        return json!({"status": "NOT_CHECKED", "detail": "no verified AgentTrust payload"});
+    };
+    if rec["overall"] != "VERIFIED_FOR_SCOPE" {
+        return json!({"status": "UNAVAILABLE", "detail": format!("the record did not verify for its scope ({})", rec["overall"]), "recordOverall": rec["overall"]});
+    }
+    let latest = latest.to_ascii_lowercase();
+    let hashes = record::statement_hashes(rec);
+    let block = &rec["source"]["block"];
+    match hashes.iter().find(|(_, h)| *h == latest) {
+        Some((seq, _)) => {
+            let newest = hashes.last().map(|(s, _)| *s) == Some(*seq);
+            json!({"status": "PASS", "detail": format!(
+                "the signed latestStatement is statement {seq} of the record QLAYER verified at block {block}{}",
+                if newest { ", its newest" } else { "; the record has newer statements" })})
+        }
+        None => json!({"status": "FAIL", "detail": format!(
+            "the signed latestStatement {latest} is not among the {} statements QLAYER read at block {block} (a statement newer than that block would also explain this)",
+            hashes.len())}),
     }
 }

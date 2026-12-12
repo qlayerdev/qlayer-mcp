@@ -8,11 +8,12 @@
 resolver = "3"
 members = [
   "crates/qlayer-agent-policy",
+  "crates/qlayer-raeto",
   "crates/qlayer-agent",
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 # Alloy 2 (through qlayer-chain) needs this; rust-toolchain.toml pins 1.97.0.
 rust-version = "1.94.1"
@@ -26,6 +27,7 @@ qlayer-proof = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b
 qlayer-crypto = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
 qlayer-chain = { git = "https://github.com/qlayerdev/qlayer-cli", rev = "8661b4b694d41ae7a3c3eb72d4a1a4467a29a8e8" }
 qlayer-agent-policy = { path = "crates/qlayer-agent-policy" }
+qlayer-raeto = { path = "crates/qlayer-raeto" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
@@ -34,8 +36,11 @@ hex = "0.4"
 base64 = "0.22"
 getrandom = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-# Read side only: no signer feature, so nothing here can hold or use a wallet key.
-alloy = { version = "2.7", default-features = false, features = ["std", "provider-http", "reqwest", "reqwest-rustls-tls", "rpc-types"] }
+# Read side only: no signer feature, so nothing here can hold or use a wallet key. `k256` is
+# for recovering the signer of a signature (Raeto's EIP-712 trust answers), not for signing.
+alloy = { version = "2.7", default-features = false, features = ["std", "provider-http", "reqwest", "reqwest-rustls-tls", "rpc-types", "sol-types", "k256"] }
+# HTTPS to one fixed host (api.raeto.cc) for public trust answers; redirects are refused.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

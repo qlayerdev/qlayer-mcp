@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- **RecordGuard: Raeto records.** A new crate, `qlayer-raeto`, holds pure checks with no network and no keys. Three tools use it:
+  - `qlayer_raeto_record_verify` checks an agent's Raeto account record (`raeto-account/v1`) on Robinhood Chain mainnet. It runs the five checks of Raeto's reference verifier, the profile's own rules, and a source finality check.
+  - `qlayer_raeto_trust_verify` checks a Raeto Trust answer's EIP-712 signatures against Raeto's pinned attester. It lists which fields the signatures do not cover, and can cross-check the signed latest statement against the record.
+  - `qlayer_raeto_record_attest` (L2, signing on only) stages QLAYER's exact report for local approval.
+- `qlayer-agent raeto record | replay | trust`: the same checks for an operator, with no MCP host. `replay` checks a saved snapshot offline.
+- The built-in policy enables the two Raeto read tools and adds the purpose `raeto.record.attested`.
+
 ## 0.2.1
 
 - On a platform whose package of this version is not published yet, `qlayer-mcp` says so and points to the releases. Before, it only suggested reinstalling with optional dependencies.

@@ -42,6 +42,12 @@ pub enum Capability {
     PrepareRegistryWrite,
     /// Not implemented in this release: no wallet is connected to the agent.
     SubmitAuthorizedRegistryWrite,
+    /// RecordGuard: an agent's Raeto account record on Robinhood Chain mainnet, checked.
+    RaetoRecordVerify,
+    /// RecordGuard: a Raeto Trust answer's EIP-712 signatures, checked.
+    RaetoTrustVerify,
+    /// RecordGuard: stages QLAYER's own record report for a local attestation. Holds no secret.
+    RaetoRecordAttest,
 }
 
 /// Who is asking. The MCP server is always `Agent`; `LocalOperator` is the approval
@@ -53,7 +59,7 @@ pub enum Caller {
 }
 
 impl Capability {
-    pub const ALL: [Capability; 15] = [
+    pub const ALL: [Capability; 18] = [
         Self::Status,
         Self::Algorithms,
         Self::VerifyProof,
@@ -69,6 +75,9 @@ impl Capability {
         Self::ExecuteAuthorizedSign,
         Self::PrepareRegistryWrite,
         Self::SubmitAuthorizedRegistryWrite,
+        Self::RaetoRecordVerify,
+        Self::RaetoTrustVerify,
+        Self::RaetoRecordAttest,
     ];
 
     pub fn level(self) -> Level {
@@ -81,8 +90,14 @@ impl Capability {
             | Self::ProofStatus
             | Self::QuantumAssess
             | Self::AttestationStatus => Level::L0,
-            Self::VerifyProof | Self::VerifyReceipt | Self::CryptoBenchmark => Level::L1,
-            Self::PrepareAttestation | Self::ExecuteAuthorizedSign => Level::L2,
+            Self::VerifyProof
+            | Self::VerifyReceipt
+            | Self::CryptoBenchmark
+            | Self::RaetoRecordVerify
+            | Self::RaetoTrustVerify => Level::L1,
+            Self::PrepareAttestation | Self::ExecuteAuthorizedSign | Self::RaetoRecordAttest => {
+                Level::L2
+            }
             Self::PrepareRegistryWrite | Self::SubmitAuthorizedRegistryWrite => Level::L3,
         }
     }
@@ -103,6 +118,9 @@ impl Capability {
             Self::QuantumAssess => "qlayer_quantum_assess",
             Self::AttestationStatus => "qlayer_attestation_status",
             Self::PrepareAttestation => "qlayer_prepare_attestation",
+            Self::RaetoRecordVerify => "qlayer_raeto_record_verify",
+            Self::RaetoTrustVerify => "qlayer_raeto_trust_verify",
+            Self::RaetoRecordAttest => "qlayer_raeto_record_attest",
             Self::ExecuteAuthorizedSign
             | Self::PrepareRegistryWrite
             | Self::SubmitAuthorizedRegistryWrite => return None,
@@ -226,7 +244,7 @@ pub fn authorize(policy: &Policy, caller: Caller, capability: Capability) -> Res
                 return denied("signing is disabled in the operator policy");
             }
             match (capability, caller) {
-                (Capability::PrepareAttestation, _) => Ok(()),
+                (Capability::PrepareAttestation | Capability::RaetoRecordAttest, _) => Ok(()),
                 (Capability::ExecuteAuthorizedSign, Caller::LocalOperator) => Ok(()),
                 (Capability::ExecuteAuthorizedSign, Caller::Agent) => Err(Denial::new(
                     ErrorCode::AuthRequired,

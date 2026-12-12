@@ -128,3 +128,46 @@ fn live_exposure_observation() {
         "{v}"
     );
 }
+
+/// RecordGuard REC-01 live, through MCP: agent 20515's Raeto record on Robinhood Chain
+/// mainnet verifies for its scope, and its genesis is the one Raeto documents.
+#[test]
+fn live_raeto_record_20515() {
+    let Some(mut m) = live() else { return };
+    let (r, err) = m.call("qlayer_raeto_record_verify", json!({"agentId": "20515"}));
+    assert!(!err, "{r}");
+    let rep = &r["report"];
+    eprintln!("{}", serde_json::to_string_pretty(&rep["checks"]).unwrap());
+    assert_eq!(rep["overall"], "VERIFIED_FOR_SCOPE", "{rep}");
+    assert_eq!(
+        rep["statements"][0]["feedbackHash"],
+        "0xe08f51e2796370debf398865e242f2128ebcfd7b32fca79374906ae21e82c0b7"
+    );
+    assert_eq!(rep["checks"]["figures"]["status"], "NOT_CHECKED");
+    assert!(r["reportSha256"].as_str().unwrap().starts_with("0x"));
+}
+
+/// RecordGuard TRU-01 live, through MCP: the current trust answer for 20515 carries
+/// signatures that recover Raeto's pinned attester, and its signed latestStatement is a
+/// statement of the record QLAYER verified itself.
+#[test]
+fn live_raeto_trust_20515() {
+    let Some(mut m) = live() else { return };
+    let (r, err) = m.call(
+        "qlayer_raeto_trust_verify",
+        json!({"agentId": "20515", "crossCheckRecord": true}),
+    );
+    assert!(!err, "{r}");
+    eprintln!("{}", serde_json::to_string_pretty(&r["checks"]).unwrap());
+    assert_eq!(r["overall"], "VERIFIED_FOR_SCOPE", "{r}");
+    assert_eq!(
+        r["payloads"]["signed"]["checks"]["signature"]["status"],
+        "PASS"
+    );
+    assert_eq!(
+        r["recordCrossCheck"]["status"], "PASS",
+        "{}",
+        r["recordCrossCheck"]
+    );
+    assert!(r.get("verdict").is_none());
+}

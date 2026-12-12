@@ -18,7 +18,9 @@
       "qlayer_proof_status",
       "qlayer_crypto_benchmark",
       "qlayer_quantum_assess",
-      "qlayer_attestation_status"
+      "qlayer_attestation_status",
+      "qlayer_raeto_record_verify",
+      "qlayer_raeto_trust_verify"
     ]
   },
   "oak": {
@@ -47,7 +49,8 @@
     "allowedKeys": [],
     "purposes": [
       "oak.receipt.attested",
-      "qwatch.report.attested"
+      "qwatch.report.attested",
+      "raeto.record.attested"
     ]
   },
   "chainWrites": {

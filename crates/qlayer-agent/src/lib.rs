@@ -1,4 +1,5 @@
-//! qlayer-mcp services: verification, registry reads, exposure observation, Oak artifacts.
+//! qlayer-mcp services: verification, registry reads, exposure observation, Oak artifacts,
+//! RecordGuard checks of Raeto's public records.
 //!
 //! `qlayer-mcp` exposes the read-only tools over MCP stdio; every call goes through
 //! [`qlayer_agent_policy::authorize`] before dispatch. `qlayer-agent` is the program a
@@ -12,6 +13,7 @@ pub mod mcp;
 pub mod oak;
 pub mod provider;
 pub mod qwatch;
+pub mod raeto;
 pub mod report;
 pub mod service;
 pub mod verify;

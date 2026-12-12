@@ -1,0 +1,21 @@
+[package]
+name = "qlayer-raeto"
+description = "RecordGuard: independent checks of Raeto account records (raeto-account/v1) and Raeto trust answers (EIP-712). Pure functions over data already read; no network, no keys."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+qlayer-agent-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+hex.workspace = true
+base64.workspace = true
+alloy.workspace = true
+
+[lints]
+workspace = true

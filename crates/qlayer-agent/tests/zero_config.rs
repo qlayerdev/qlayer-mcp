@@ -32,7 +32,7 @@ fn no_policy_file_uses_the_builtin_read_only_policy() {
     assert_eq!(s["imports"], "not configured");
     assert_eq!(s["signing"], "disabled");
     assert_eq!(s["registryWrites"], "disabled");
-    assert_eq!(m.tool_names().len(), 11, "the read tools only");
+    assert_eq!(m.tool_names().len(), 13, "the read tools only");
     // Artifacts can still be passed inline, and verification is real.
     let dir = tmp("builtin-sign");
     let bundle = sign(&dir, b"zero-config", "falcon");

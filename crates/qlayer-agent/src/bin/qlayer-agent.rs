@@ -34,6 +34,14 @@ const USAGE: &str = "usage: qlayer-agent [--policy <policy.json>] <command>
                           read-only oak_quantum_check may run. Needs a policy from `init`.
   hook guard | hook import
                           the profile's hooks (read a host hook event on stdin)
+  raeto record <agentId> [--out F] [--snapshot F]
+                          RecordGuard: read and check an agent's Raeto account record on
+                          Robinhood Chain mainnet; --out writes the exact report bytes (canonical
+                          JSON) to sign, --snapshot every RPC answer it was built from
+  raeto replay <snapshot.json> [--out F]
+                          check a saved snapshot again, offline
+  raeto trust <agentId> [--out F]
+                          RecordGuard: check a Raeto Trust answer's EIP-712 signatures
 The policy path may also come from $QLAYER_AGENT_POLICY; else ~/.qlayer-agent/policy.json
 is used if it exists, else the built-in read-only policy.";
 
@@ -122,6 +130,7 @@ fn main() -> ExitCode {
         ["check-tx", file] => check_tx(&policy, Path::new(file)),
         ["hook", "import"] => return hook_import(&policy),
         ["oak-host", rest @ ..] => oak_host(&policy, &source, rest),
+        ["raeto", rest @ ..] => raeto(&policy, rest),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -591,4 +600,74 @@ fn check_signed(
         return Err(format!("the bundle did not verify: {:?}", r.evidence));
     }
     Ok(())
+}
+
+/// RecordGuard commands for the operator. Reports go to stdout (pretty) and, with `--out`,
+/// to a file as the exact canonical bytes a `qlayer sign` would sign.
+fn raeto(policy: &Policy, args: &[&str]) -> Result<(), String> {
+    use qlayer_raeto::{canonical::canonical, record, trust};
+    let flag = |name: &str| {
+        args.iter()
+            .position(|a| *a == name)
+            .and_then(|i| args.get(i + 1))
+            .map(PathBuf::from)
+    };
+    let write_new = |path: &Path, bytes: &[u8]| -> Result<(), String> {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        f.write_all(bytes).map_err(|e| e.to_string())
+    };
+    let emit = |report: &Value, out: Option<PathBuf>| -> Result<(), String> {
+        let bytes = canonical(report).map_err(|e| format!("report encoding: {e}"))?;
+        if let Some(out) = out {
+            write_new(&out, bytes.as_bytes())?;
+            eprintln!(
+                "wrote {} ({} bytes, sha256 {})",
+                out.display(),
+                bytes.len(),
+                sha256_hex(bytes.as_bytes())
+            );
+        }
+        println!("{}", serde_json::to_string_pretty(report).unwrap());
+        Ok(())
+    };
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    let timeout = Duration::from_secs(policy.limits.verification_timeout_seconds);
+    let verifier = qlayer_agent::service::verifier_name();
+    match args {
+        ["record", id, ..] => {
+            let snap = rt
+                .block_on(qlayer_agent::raeto::snapshot(policy, id, timeout))
+                .map_err(|d| d.to_string())?;
+            if let Some(p) = flag("--snapshot") {
+                write_new(&p, &serde_json::to_vec_pretty(&snap).unwrap())?;
+                eprintln!("wrote {}", p.display());
+            }
+            emit(&record::verify(&snap, verifier), flag("--out"))
+        }
+        ["replay", file, ..] => {
+            let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
+            let v = json::parse(&bytes, 64 * 1024 * 1024, 64).map_err(|e| e.to_string())?;
+            let snap: record::Snapshot =
+                serde_json::from_value(v).map_err(|e| format!("not a snapshot: {e}"))?;
+            if snap.schema != record::SNAPSHOT_SCHEMA {
+                return Err(format!("not a {} file", record::SNAPSHOT_SCHEMA));
+            }
+            emit(&record::verify(&snap, verifier), flag("--out"))
+        }
+        ["trust", id, ..] => {
+            let (answer, attester) = rt
+                .block_on(qlayer_agent::raeto::trust(id, timeout))
+                .map_err(|d| d.to_string())?;
+            let r = trust::verify(id, &answer, attester.as_ref().ok(), qlayer_agent::now());
+            emit(&r, flag("--out"))
+        }
+        _ => Err("usage: qlayer-agent raeto record <agentId> [--out F] [--snapshot F] | raeto replay <snapshot.json> [--out F] | raeto trust <agentId> [--out F]".into()),
+    }
 }

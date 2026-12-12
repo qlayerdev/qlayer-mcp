@@ -30,7 +30,8 @@ With no configuration, the server uses a built-in read-only policy:
 
 - the read tools only;
 - Robinhood Chain testnet (46630) through its public RPC, with the QLAYER registry addresses built in;
-- Robinhood Chain mainnet (4663) through its public RPC, for reads only (`qlayer_quantum_assess` and cross-checks); there is no QLAYER registry on mainnet;
+- Robinhood Chain mainnet (4663) through its public RPC, for reads only (`qlayer_quantum_assess`, cross-checks and Raeto's records); there is no QLAYER registry on mainnet;
+- Raeto's public trust answers from `https://api.raeto.cc`, for `qlayer_raeto_trust_verify` only;
 - no import folder, so artifacts are passed inline (base64 or text);
 - no signing and no writes.
 
@@ -51,6 +52,8 @@ Give the server its own host profile. If the same host also runs a wallet or tra
 | `qlayer_quantum_assess` | Whether an address's secp256k1 public key is visible on chain (`key_visible`, `no_signature_seen`, `unknown`). Not a safety rating |
 | `qlayer_crypto_benchmark` | Fixed sign/verify and tamper suites on throw-away keys |
 | `qlayer_attestation_status` | Where a staged attestation request stands |
+| `qlayer_raeto_record_verify` | RecordGuard: checks an agent's Raeto account record on Robinhood Chain mainnet (see below) |
+| `qlayer_raeto_trust_verify` | RecordGuard: checks a Raeto Trust answer's EIP-712 signatures against Raeto's pinned attester |
 
 Pass an artifact as `{"base64": "..."}`, or as `{"text": "..."}` for text exactly as another tool returned it (the result then says `inline-text`, because a model may have retyped it). If a policy file names an import folder, you can also pass `{"importId": "<file name>"}` for a file placed in that folder.
 
@@ -60,6 +63,24 @@ qlayer-mcp can check artifacts that you export from [Oak Agent Kit](https://oaka
 
 - **Approval receipts.** Oak keeps receipts in `approval-receipts.jsonl` as a hash chain: each line carries a hash of its own content and of the line before it. qlayer-mcp recomputes the chain independently. A changed, removed, reordered or truncated line marks provenance `invalid`. An intact chain is **not** proof that Oak wrote the log, because the receipts carry no signature: anyone who can write the file could rewrite all of it and re-link it. Provenance therefore stays `unavailable`, and the result stays `indeterminate`.
 - **`oak_quantum_check` output.** It is checked against Oak's documented fields and kept as reported. With `crossCheck`, qlayer-mcp compares it with its own reading of the same address. Oak's output does not name the address it describes, so the result says that the address is the caller's statement (`crossCheck.addressBinding`).
+
+### RecordGuard: Raeto records
+
+qlayer-mcp checks [Raeto](https://raeto.cc)'s public records itself. It is not affiliated with or endorsed by Raeto, and it uses no Raeto API key.
+
+- **Account records (`raeto-account/v1`).** `qlayer_raeto_record_verify` reads every statement Raeto's writers posted for an agent on the ERC-8004 reputation registry, at the chain's finalized block. It runs the five checks of Raeto's [reference verifier](https://raeto.cc/verify-account-statement.mjs) (found, files, chain, anchors, corrections), plus the profile's own rules and a reorganization check. Each check is `PASS`, `FAIL`, `UNAVAILABLE` or `NOT_CHECKED`, and the overall result is `VERIFIED_FOR_SCOPE`, `INVALID`, `INCOMPLETE` or `NO_RECORD`. What a pass means, in Raeto's words: the record is complete, unaltered and anchored hour by hour. The figures are Raeto's statement and are not checked. The genesis totals are an unanchored claim, and receipts are not checked.
+- **Trust answers.** `qlayer_raeto_trust_verify` fetches `GET /v1/trust/{agentId}` and checks both EIP-712 payloads (`AgentTrust`, `AgentLimit`): pinned domain and types, signer, agent and 24-hour validity. It compares the readable fields with the signed values and lists every field no signature covers. It never repeats Raeto's verdict as its own. With `crossCheckRecord`, it also checks that the signed `latestStatement` is a statement of the record it verified.
+- **Attestation.** With signing on, `qlayer_raeto_record_attest` checks the record again and stages QLAYER's exact report bytes for a local attestation. The model never supplies the report. The signed result is QLAYER's statement about what it checked. It is not Raeto's issuer signature.
+
+The trust roots (writers, anchor wallet, attester) are pinned in the program from Raeto's documentation and API, read on 2026-12-12. A rotation needs a release.
+
+For the same checks without an MCP host:
+
+```sh
+npx -p qlayer-mcp qlayer-agent raeto record 20515 --out report.json --snapshot snapshot.json
+npx -p qlayer-mcp qlayer-agent raeto replay snapshot.json      # offline, from the saved RPC answers
+npx -p qlayer-mcp qlayer-agent raeto trust 20515
+```
 
 ## Use with Oak's MCP server
 
@@ -158,7 +179,8 @@ The binaries also need `qlayer-crypto-worker`. Either install `qlayer` from npm,
 ```sh
 ./scripts/fetch-qlayer.sh                 # Linux x86_64: the published qlayer 0.1.1 worker and CLI
 cargo test --workspace                    # policy, MCP protocol, native crypto, local approval
-QLAYER_LIVE=1 cargo test --workspace      # also read-only checks against testnet 46630
+QLAYER_LIVE=1 cargo test --workspace      # also read-only checks against testnet 46630, and Raeto's
+                                          # records on mainnet 4663
 ```
 
 On other platforms, set `QLAYER_WORKER` and `QLAYER_CLI` to the absolute paths of a qlayer-cli v0.1.1 build. If they are missing, the tests fail rather than being skipped.

@@ -29,6 +29,8 @@ fn m01_handshake_and_tool_list() {
             "qlayer_key_history",
             "qlayer_proof_status",
             "qlayer_quantum_assess",
+            "qlayer_raeto_record_verify",
+            "qlayer_raeto_trust_verify",
             "qlayer_status",
             "qlayer_verify_proof",
             "qlayer_verify_receipt",
@@ -556,4 +558,103 @@ fn a01_staging_only_with_signing_enabled() {
             .join(format!("{id}.json"))
             .exists()
     );
+}
+
+/// RecordGuard POL-01, POL-05: the Raeto tools take a decimal agent id and nothing else (no
+/// host, URL, path or RPC method), and nothing generic, paid or compute-related exists.
+#[test]
+fn raeto_inputs_and_scope() {
+    let (_, mut m) = server();
+    for bad in [
+        json!({"agentId": "abc"}),
+        json!({"agentId": "-1"}),
+        json!({"agentId": "0x10"}),
+        json!({"agentId": "01"}),
+        json!({"agentId": "20515/../../v1/pay"}),
+        json!({"agentId": 20515}),
+        json!({"agentId": "20515", "rpcUrl": "https://example.com"}),
+        json!({"agentId": "20515", "url": "https://api.raeto.cc/v1/pay/tools"}),
+        json!({}),
+    ] {
+        for tool in ["qlayer_raeto_record_verify", "qlayer_raeto_trust_verify"] {
+            let (e, err) = m.call(tool, bad.clone());
+            assert!(err && code(&e) == "INVALID_INPUT", "{tool} {bad}: {e}");
+        }
+    }
+    for name in [
+        "raeto_pay_tools",
+        "qlayer_raeto_compute",
+        "raeto_chat_completions",
+        "qlayer_raeto_receipt_verify",
+        "trust_check",
+        "raeto_fund",
+    ] {
+        let (e, err) = m.call(name, json!({"agentId": "20515"}));
+        assert!(
+            err && matches!(code(&e), "OUT_OF_SCOPE" | "UNKNOWN_CAPABILITY"),
+            "{name}: {e}"
+        );
+    }
+    // Attestation staging is an L2 capability: not offered, and refused, while signing is off.
+    assert!(
+        !m.tool_names()
+            .iter()
+            .any(|n| n == "qlayer_raeto_record_attest")
+    );
+    let (e, err) = m.call(
+        "qlayer_raeto_record_attest",
+        json!({"agentId": "20515", "purpose": "raeto.record.attested", "keyId": format!("0x{}", "11".repeat(32))}),
+    );
+    assert!(err && code(&e) == "POLICY_DENIED", "{e}");
+    let (s, _) = m.call("qlayer_status", json!({}));
+    assert!(
+        s["raeto"]["compute"]
+            .as_str()
+            .unwrap()
+            .starts_with("not available")
+    );
+    assert!(
+        s["raeto"]["partnership"]
+            .as_str()
+            .unwrap()
+            .starts_with("none")
+    );
+}
+
+/// RecordGuard: an operator who leaves the Raeto tools out of `read.allow` gets none of them,
+/// and a policy without mainnet cannot reach Raeto's records.
+#[test]
+fn raeto_tools_follow_the_policy() {
+    let dir = tmp("raeto-off");
+    let mut v = policy_value(&dir);
+    let allow: Vec<Value> = v["read"]["allow"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| !t.as_str().unwrap().starts_with("qlayer_raeto_"))
+        .cloned()
+        .collect();
+    v["read"]["allow"] = json!(allow);
+    let mut m = Mcp::start(&write_policy(&dir, &v));
+    assert!(
+        !m.tool_names()
+            .iter()
+            .any(|n| n.starts_with("qlayer_raeto_"))
+    );
+    let (e, err) = m.call("qlayer_raeto_record_verify", json!({"agentId": "20515"}));
+    assert!(err && code(&e) == "POLICY_DENIED", "{e}");
+
+    let dir = tmp("raeto-nomainnet");
+    let mut v = policy_value(&dir);
+    let nets: Vec<Value> = v["networks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["chainId"] != 4663)
+        .cloned()
+        .collect();
+    v["networks"] = json!(nets);
+    let mut m = Mcp::start(&write_policy(&dir, &v));
+    let (e, err) = m.call("qlayer_raeto_record_verify", json!({"agentId": "20515"}));
+    assert!(err && code(&e) == "POLICY_DENIED", "{e}");
 }
